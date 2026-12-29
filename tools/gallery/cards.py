@@ -155,20 +155,32 @@ if shot("s_joined"):
         text_on(im, box, (255, 255, 255), "Player", 14, calm=True)
         keep(im, "face_" + n, 2)
 
-# The party. All four were out of range, faded over the stone behind them: three are shown as they are in range. The third
-# came near a moment later; an icon of another addon that lay on that bar is not in the picture.
-if shot("g_four"):
-    far, near, seen = shot("g_four"), shot("g_near"), .515
-    clear = far.point(lambda v: max(0, min(255, round((v - 11) / seen + 11))))
-    out = far.copy()
-    for y in (22, 101, 180):
-        out.paste(clear.crop((24, y, 221, y + 73)), (24, y))
-    row = near.crop((24, 180, 221, 253))
-    row.paste(clear.crop((176, 201, 221, 242)), (152, 21))
-    out.paste(row, (24, 180))
-    for i, (words, colour) in enumerate((("Shaman", 255), ("Warrior", 255), ("Paladin", 255), ("Rogue", 165))):
-        text_on(out, (121, 43 + 79 * i, 187, 59 + 79 * i), (colour,) * 3, words, 14)
-    keep(out.crop((21, 18, 230, 343)), "party", 3)
+# The party: two members, both out of range, so faded over the background behind them. The first is shown as it is in range.
+# What lies outside the background's round corners is cut away, and what shone through it left of the portraits.
+if shot("g_two"):
+    im, seen, under = shot("g_two"), .45, (63, 45, 34)
+    px = im.load()
+    for y in range(6, 156):
+        for x in range(3):
+            px[x, y] = px[x, 88 + y % 8]  # (the line at the left, from between the two)
+        for x in range(3, 36):
+            u = max(0.0, min(1.0, (((x - 36) ** 2 + (y - (46 if y < 84 else 123)) ** 2) ** .5 - 32.5) / 3.0))
+            px[x, y] = tuple(round(a + (b - a) * u) for a, b in zip(px[x, y], under))
+    for y in range(8, 80):
+        for x in range(3, 192):
+            p = px[x, y]
+            off = max(abs(a - b) for a, b in zip(p, under))
+            if off > 5:  # (the background itself is not faded, only grainy)
+                u = min(1.0, (off - 5) / 8.0)
+                px[x, y] = tuple(max(0, min(255, round(a + ((a - (1 - seen) * b) / seen - a) * u))) for a, b in zip(p, under))
+    for y, words, colour in ((26, "Priest", 255), (103, "Druid", 165)):
+        text_on(im, (84, y, 160, y + 17), (colour,) * 3, words, 14, calm=True)
+    big = im.resize((im.width * 3, im.height * 3), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 60, 3))
+    k = 4
+    hole = Image.new("L", (big.width * k, big.height * k))
+    ImageDraw.Draw(hole).rounded_rectangle((0, 0, hole.width - 1, hole.height - 1), 30 * 3 * k, 255, corners=(False, True, True, False))
+    big.putalpha(hole.resize(big.size, Image.LANCZOS))
+    keep(big, "party")
 
 # The settings in Edit Mode: the window is half see-through, with chat behind it. Only the lines of the window stay.
 if shot("ed_player"):
@@ -352,12 +364,12 @@ C["13_editmode"] = page("Set it where<br>you move it", "Click a frame in Edit Mo
 C["14_settings"] = page("Make it yours", "Every part can be set, or turned off.", "Type <b>/pwui</b> or click the button at the minimap.",
     art='<img class="shot abs" src=set_look.png style="left:448px;top:74px;width:630px;height:411px">')
 
-K = 470 / 325.0
-x = img("party", 446, 44, 209 * K, 470)
-for i, (words, colour) in enumerate((("The name in a tall bar,<br>in the class colour", "#f3e9d6"), ("Leader, role<br>and raid mark", "#f3e9d6"),
-                                     ("Mana, rage<br>or energy", "#f3e9d6"), ("Out of range:<br>it fades", "#f0c479"))):
-    x += '<div class=cap style="left:772px;top:%dpx;width:300px;text-align:left;font-size:25px;line-height:1.2;color:%s">%s</div>' % (44 + (44 + 79 * i) * K - 30, colour, words)
-C["15_party"] = page("Your party,<br>same shape", "Big frames, like your own.", "Up to four debuffs beside each of them, and the game's stone behind the party if you like.", art=x, note=NOTE)
+K = 2.02
+x = '<img class=abs src=party.png style="left:458px;top:%dpx;width:%dpx;height:%dpx;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6))">' % (117, 195 * K, 161 * K)
+for y, words, colour in ((39, "The name in a tall bar,<br>in the class colour", "#f3e9d6"), (116, "Out of range:<br>it fades", "#f0c479")):
+    x += '<div class=cap style="left:872px;top:%dpx;width:225px;text-align:left;font-size:23px;line-height:1.2;color:%s">%s</div>' % (117 + y * K - 28, colour, words)
+C["15_party"] = page("Your party,<br>same shape", "Big frames, like your own, in the same themes.",
+    "Leader, role, raid mark and up to four debuffs of each. Behind them a background in four looks, if you like.", art=x, note=NOTE)
 
 if __name__ == "__main__":
     render(C)
