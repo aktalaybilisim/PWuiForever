@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.1.1"
+ns.VERSION = "0.1.2"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/pwui harf) keeps them.
@@ -142,11 +142,17 @@ ns.FRAME_OPTIONS = {
 		text = { "Az canda kırmızı uyarı", "Red when health is low" },
 		tip = { "Can yarının altına inince barın boş kısmı kızarmaya başlar, çeyrekte iyice kırmızıdır. Hedefte ve odakta yalnızca dostlar için. İsim can barının içindeyken çalışır.",
 			"Below half of the health what is empty of the bar turns red, at a quarter it is all red. Of a target and a focus only for friends. Works while the name is inside the health bar." } },
-	{ name = "outerGlow", kind = "check", default = true, all = true, on = MAIN,
+	{ name = "outerGlow", combat = true, kind = "check", default = true, all = true, on = MAIN,
 		needs = function(cfg) return not cfg.hideGlow end,
 		text = { "Savaşta çevresi parlar", "Glow around it in a fight" },
 		tip = { "Savaşta kırmızı, dinlenirken altın rengi, tehdit varken tehdidin renginde: çerçevenin tamamının çevresinde. Kapalıyken oyunun kendi parlaması: portrenin içinde ve can barının ortasından geçen çizgide.",
 			"Red in a fight, gold while resting, in the colour of the threat when there is one: round the whole frame. Off: the game's own glow, in the portrait and along a line through the health bar." } },
+	{ name = "fight", combat = true, kind = "check", default = true, all = true, on = MAIN,
+		text = { "Savaş simgesi", "Combat icon" },
+		tip = { "Savaştayken çerçevenin yanında oyunun çapraz kılıçları çıkar. Hedefte ve odakta yalnızca oyuncular için: PvP'de karşındakinin savaşta olup olmadığı bir bakışta görülür.",
+			"The game's crossed swords beside the frame in a fight. Of a target and a focus only for players: in PvP you see at a glance whether they are in combat." } },
+	{ name = "fightSize", combat = true, kind = "slider", min = 0.5, max = 2.5, step = 0.05, percent = true, default = 1, on = MAIN,
+		needs = function(cfg) return cfg.fight end, text = { "Savaş simgesinin boyutu", "Size of the combat icon" } },
 	{ name = "classNames", bars = true, kind = "check", default = false, all = true, on = PLAYERS,
 		needs = function(cfg) return not (cfg.classHealth and (cfg.bigHealth or cfg.own)) end,
 		text = { "İsim sınıf renginde", "Name in the class colour" },
@@ -220,15 +226,16 @@ function ns.frameHas(key, name)
 	return false
 end
 
--- The window shows them in three parts, one at a time.
+-- The window and Edit Mode show them in parts, one at a time.
 ns.FRAME_PARTS = {
-	{ "look", { "Görünüm", "Look" }, tip = { "Boyut, yer, portre, parıltı ve süs.", "Size, place, portrait, glow and ornament." } },
+	{ "look", { "Görünüm", "Look" }, tip = { "Boyut, yer, portre ve süs.", "Size, place, portrait and ornament." } },
 	{ "bars", { "Can ve mana", "Health, mana" }, tip = { "İki barın yüksekliği, arası, renkleri ve içindeki isim.", "How tall the two bars are, what is between them, their colours and the name in them." } },
+	{ "combat", { "Savaş", "Combat" }, tip = { "Çerçevenin çevresindeki parıltı ve yanındaki savaş simgesi.", "The glow around the frame and the combat icon beside it." } },
 	{ "cast", { "Büyü barı", "Cast bar" }, tip = { "Yapılan büyünün simgesi ve kalan süresi.", "The icon of the spell being cast and the time left." } },
-	{ "hide", { "Gizlenecek parçalar", "Pieces to hide" }, tip = { "Çerçevede görmek istemediğin parçalar.", "What of the frame you do not want to see." } },
+	{ "hide", { "Gizlenecekler", "Pieces to hide" }, tip = { "Çerçevede görmek istemediğin parçalar.", "What of the frame you do not want to see." } },
 }
 function ns.partOf(o)
-	return o.cast and "cast" or o.bars and "bars" or o.name:find("^hide") and "hide" or "look"
+	return o.cast and "cast" or o.bars and "bars" or o.combat and "combat" or o.name:find("^hide") and "hide" or "look"
 end
 
 local function frame(key)

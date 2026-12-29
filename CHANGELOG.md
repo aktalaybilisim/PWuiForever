@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- **Crossed swords beside a frame while its player is in combat:** yours, your target's and your focus's, with the game's own
+  picture. In PvP you see at a glance whether the one you look at is in combat. A creature has none. Each frame has a box
+  for it (*Combat icon*) and a size, 50% to 250%.
+- **A frame's settings have a part for combat:** the glow round the frame moved there from *Look*, next to the new icon.
+
 ## 0.1.1
 
 - **Your health bar stays tall in a fight.** Where the game drew your frame anew during a fight (entering or leaving a

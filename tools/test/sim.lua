@@ -268,6 +268,7 @@ UnitIsPlayer = function(u)
 	if units[u].secret then error("secret value") end
 	return units[u].player == true
 end
+UnitAffectingCombat = function(u) return units[u] ~= nil and units[u].fighting == true end
 UnitIsConnected = function(u) return units[u].online ~= false end
 UnitClassBase = function(u) return units[u].class end
 UnitClass = function(u) return "Class", units[u].class end
@@ -2007,6 +2008,57 @@ do
 	expect(his._shown == false, "gone")
 end
 
+print("Crossed swords in a fight")
+do
+	local function of(parent)
+		for _, f in ipairs(frames) do if f._parent == parent and f._atlas == "countdown-swords" then return f end end
+	end
+	local mine, his, focus = of(PlayerFrame.PlayerFrameContainer), of(TargetFrame.TargetFrameContainer), of(FocusFrame.TargetFrameContainer)
+	local target, focused = units.target, units.focus
+	local function flags(unit, on)
+		units[unit].fighting = on
+		fire("UNIT_FLAGS", unit)
+	end
+	expect(mine and his and focus and not mine._shown and not his._shown and not focus._shown, "nobody fights: none")
+	units.player.fighting = true
+	fire("PLAYER_REGEN_DISABLED")
+	expect(mine._shown == true and mine._size[1] == 44 and mine._point[1] == "LEFT" and mine._point[4] == 216, "you: beside the end of your bars")
+	units.target = { reaction = 2, online = true, fighting = true }
+	fire("PLAYER_TARGET_CHANGED")
+	expect(his._shown == false, "a creature has none")
+	units.target = { player = true, class = "ROGUE", online = true }
+	fire("PLAYER_TARGET_CHANGED")
+	expect(his._shown == false, "nor a player who is in no fight")
+	flags("target", true)
+	expect(his._shown == true and his._point[1] == "RIGHT" and focus._shown == false, "a player who is: on the other side, mirrored to yours")
+	flags("target", false)
+	expect(his._shown == false and mine._shown == true, "out of it: gone, yours stays")
+	units.focus = { player = true, class = "MAGE", online = true, fighting = true }
+	fire("PLAYER_FOCUS_CHANGED")
+	expect(focus._shown == true, "your focus too")
+	units.focus.secret = true
+	fire("UNIT_FLAGS", "focus")
+	expect(focus._shown == false and #errors == 0, "one the game tells nothing about: none, and no error")
+	units.focus.secret = nil
+	fire("UNIT_FLAGS", "nameplate3")
+	ns.frameSet("player", "fightSize", 1.5)
+	expect(mine._size[1] == 66 and his._size[1] == 44, "a size for each frame")
+	ns.frameSet("player", "fight", false)
+	expect(mine._shown == false, "it can be turned off")
+	ns.LibEditMode.callbacks.enter()
+	expect(mine._shown == false and his._shown == true, "Edit Mode shows those that are on, to be set")
+	ns.frameSet("player", "fight", true)
+	expect(mine._shown == true, "and one that is turned on there")
+	units.player.fighting = nil
+	ns.LibEditMode.callbacks.exit()
+	expect(mine._shown == false and his._shown == false, "closed: as it is")
+	ns.frameSet("player", "fightSize", 1)
+	units.target, units.focus = target, focused
+	fire("PLAYER_REGEN_ENABLED")
+	fire("PLAYER_TARGET_CHANGED")
+	fire("PLAYER_FOCUS_CHANGED")
+end
+
 print("Pieces of a frame")
 local playerLevel = PlayerLevelText
 ns.frameSet("player", "outerGlow", false) -- (the game's own glow, to be hidden)
@@ -2775,7 +2827,7 @@ expect(db.bars.main.stone == false and db.bars.bar4.ownGap == false and db.hideH
 tab("Frames")
 local nowOn, nowAt = ns.Window.state()
 expect(nowOn == "frames" and nowAt == "target" and menu()._text == "Target", "the Frames page, at the frame that was picked last")
-expect(box("Glow around it in a fight") and number("Size") and not number("Move up / down") and not box("Hide the strip behind the name")
+expect(box("Opacity") == nil and number("Opacity") and number("Size") and not box("Combat icon") and not number("Move up / down") and not box("Hide the strip behind the name")
 	and button("Look").on == true, "it shows how the target frame looks")
 local function headings() -- the gold ones that are seen on the page
 	local seen = {}
@@ -2800,12 +2852,17 @@ click(button("Pieces to hide"))
 expect(box("Hide the strip behind the name") and not box("Hide the resting icon") and not number("Size"), "its third: the pieces it can hide")
 click(button("Cast bar"))
 expect(box("Icon of the spell being cast") and number("Size of the icon") and not box("Hide the strip behind the name"), "its fourth: the cast bar")
+click(button("Combat"))
+expect(box("Glow around it in a fight") and box("Combat icon")._checked == true and number("Size of the combat icon") and not number("Size"), "its fifth: what a fight does")
+tick("Combat icon", false)
+expect(db.frames.target.fight == false and db.frames.player.fight == true and number("Size of the combat icon").less._enabled == false, "the icon off for this frame: its size is greyed")
+tick("Combat icon", true)
 click(button("Look"))
 press(number("Size").more, 4)
 expect(db.frames.target.size == 1.2 and db.frames.player.size == 1.2 and math.abs(PlayerFrame:GetScale() - 1.2) < 0.001
 	and math.abs(TargetFrame:GetScale() - 1.2) < 0.001 and number("Size").value._text == "120%", "its size: your frame grows with it")
 menu().list["Player"]()
-expect(box("Glow around it in a fight")._checked == true
+expect(number("Opacity").value._text == "100%"
 	and number("Size").value._text == "120%" and box("You and your target together")._checked == true, "another frame, its own settings")
 do -- the places of the two, by typed numbers
 	local away, high = number("Distance from the middle"), number("Height from the bottom")
@@ -2928,7 +2985,7 @@ expect(db.mapBox == true and db.mapBoxRow == 5 and db.mapBoxOpen == false and db
 for _, def in ipairs(ns.PAGES) do
 	local picks = def[1] == "frames" and { "all", unpack(ns.FRAMES) } or { "all" }
 	for _, key in ipairs(picks) do
-		for _, part in ipairs(def[1] == "frames" and { "look", "bars", "cast", "hide" } or { "" }) do
+		for _, part in ipairs(def[1] == "frames" and { "look", "bars", "combat", "cast", "hide" } or { "" }) do
 			ns.Window.show(def[1], (def[1] == "frames" or def[1] == "bars") and key or nil)
 			if def[1] == "frames" then ns.Window.part(part) end
 			local at, _, low = ns.Window.state()

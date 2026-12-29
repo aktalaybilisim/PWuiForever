@@ -16,7 +16,7 @@ kapatılabilir.
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Sürüm 0.1.1. Her şey oyunun içinde çalışır.
+Sürüm 0.1.2. Her şey oyunun içinde çalışır.
 
 ## Özellikler
 
@@ -82,6 +82,8 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
   inince boş kısım kızarmaya başlar, çeyrekte iyice kırmızıdır: sende, grubunda ve hedef aldığın dostlarda.
 - **Savaş, çerçevenin tamamının çevresinde parlar:** savaşta kırmızı, dinlenirken altın rengi, sende ya da hedefinde tehdit
   varken tehdidin renginde. Oyunun kendi parlaması, barın içinden geçen çizgi, tek kutuyla geri gelir.
+- **Savaşta çapraz kılıçlar:** senin, hedefinin ve odağının çerçevesinin yanında, %50 ile %250 arası boyutta. Hedefte ve
+  odakta yalnızca oyuncular için: PvP'de karşındakinin savaşta olup olmadığı bir bakışta görülür.
 - **Kendin için bütünüyle elit bir çerçeve:** portrenin çevresinde oyunun ejderhası, altın ya da gümüş, kanatlı ya da kanatsız;
   çerçevenin bütün metali de aynı altın ya da gümüşte. *Elit çerçeve koyu* ikisine de temanın rengini verir.
 - Bütün çerçevenin **opaklığı**.

@@ -6,6 +6,7 @@ local ADDON, ns = ...
 --   pieces     the name, the level, the glow, the PvP icon and more can be taken out of sight
 --   portrait   the icon of a player's class in place of the face
 --   glow       what the game lights up in a fight goes round the whole frame
+--   fight      crossed swords beside the frame of a player who is in combat
 --   ornament   your frame is an elite's, a boss's or a rare one's: the game's dragon, and all of the frame in its metal
 --   opacity    how solid the whole frame is
 --   size       of you, your target and focus, on top of the one in Edit Mode; you and your target as a pair
@@ -387,8 +388,50 @@ local function lights(key, parent, ...)
 	glows[key] = g
 end
 
+-- Crossed swords beside the frame while its unit is in combat (`fight`). A target and a focus have them only when they are a
+-- player: that is what counts in PvP (can they drink, hide, be put to sleep), and a creature you look at is nearly always in
+-- one. The picture is the one the game counts down to a battle with. It hangs where the bars end, on the side that looks at
+-- the middle of the screen: at the portrait are the dragon, the level and the PvP icon.
+local SWORDS, SWORDS_SIZE = "countdown-swords", 44
+local BESIDE = { player = { "LEFT", 216 }, target = { "RIGHT", 17 }, focus = { "RIGHT", 17 } } -- in the units of the game's frame
+local swords = {}     -- key -> the picture
+local editing = false -- Edit Mode is open: they are shown, to be set
+
+local function fighting(unit)
+	return UnitAffectingCombat(unit) and (unit == "player" or UnitIsPlayer(unit))
+end
+
+local function fight(key)
+	local tex = swords[key]
+	if not tex or not ns.db then return end
+	local on = ns.db.frames[key].fight
+	if on and not editing then
+		local ok, yes = pcall(fighting, key)
+		on = ok and not ns.secret(yes) and yes
+	end
+	tex:SetShown(on and true or false)
+end
+
+local function fights()
+	for key in pairs(swords) do fight(key) end
+end
+
+local function arm(key, parent)
+	if not parent or type(UnitAffectingCombat) ~= "function" or not Skin.atlas(SWORDS) then return end
+	local tex = parent:CreateTexture(nil, "OVERLAY")
+	tex:SetAtlas(SWORDS)
+	tex:SetPoint(BESIDE[key][1], parent, "TOPLEFT", BESIDE[key][2], -49.5) -- (the middle of the two bars)
+	tex:Hide()
+	swords[key] = tex
+end
+
 local function dress(key)
 	glowing(key)
+	if swords[key] then
+		local size = SWORDS_SIZE * ns.db.frames[key].fightSize
+		swords[key]:SetSize(size, size)
+		fight(key)
+	end
 	local list = entries[key]
 	if not list then return end
 	local cfg = ns.db.frames[key]
@@ -625,6 +668,7 @@ local function setup()
 	})
 	if you then you.mask = path(container, "PlayerPortraitMask") end
 	lights("player", container, path(container, "FrameFlash"), path(main, "StatusTexture"))
+	arm("player", container)
 
 	for name, inside in pairs({ PlayerFrame_ToVehicleArt = true, PlayerFrame_ToPlayerArt = false }) do
 		if type(_G[name]) == "function" then
@@ -660,6 +704,7 @@ local function setup()
 				hideRep = { path(content, "ReputationColor") },
 			})
 			lights(own[2], art, path(art, "Flash"))
+			arm(own[2], art)
 			local tot = path(f, "totFrame")
 			if tot then
 				Skin.dark(path(tot, "FrameTexture"), "unit")
@@ -740,6 +785,19 @@ local function setup()
 			end
 		end)
 	end)
+
+	-- in combat, or not any more
+	ns.on("UNIT_FLAGS", function(unit) if swords[unit] then fight(unit) end end)
+	for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED" }) do ns.on(event, fights) end
+	local lem = ns.LibEditMode
+	if lem and lem.RegisterCallback then
+		for name, open in pairs({ enter = true, exit = false }) do
+			lem:RegisterCallback(name, function()
+				editing = open
+				fights()
+			end)
+		end
+	end
 
 	ns.on("PLAYER_TARGET_CHANGED", all)
 	ns.on("PLAYER_FOCUS_CHANGED", all)

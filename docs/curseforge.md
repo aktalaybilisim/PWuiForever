@@ -54,6 +54,8 @@ away. One button in the settings puts them all back.
   stand to you, grey when someone else tapped them.
 - **Low health is hard to miss.** The empty part of the bar turns red below half, and all red at a quarter.
 - **A fight glows round the whole frame:** red in a fight, gold while you rest.
+- **Crossed swords while a player is in combat,** beside your frame, your target's and your focus's. In PvP you see at once
+  whether the one you look at is in combat.
 - **Size from 50% to 250%.** You and your target grow together. If you like, type their places as numbers and they are
   always level.
 - **Hide what you do not need:** the name, the level, the PvP icon, the resting icon and more.
@@ -236,6 +238,8 @@ Ayarlardaki tek bir düğme hepsini geri koyar.
   başkasının vurduğu gri.
 - **Az can gözden kaçmaz.** Barın boş kısmı yarının altında kızarır, dörtte birde tamamen kırmızıdır.
 - **Savaş bütün çerçevenin etrafında parlar:** savaşta kırmızı, dinlenirken altın.
+- **Savaştaki oyuncunun yanında çapraz kılıçlar:** sizin, hedefinizin ve odağınızın çerçevesinde. PvP'de karşınızdakinin
+  savaşta olup olmadığını hemen görürsünüz.
 - **%50 ile %250 arası boyut.** Siz ve hedefiniz birlikte büyürsünüz. İsterseniz yerlerini sayıyla yazın, hep aynı hizada
   dururlar.
 - **Gerekmeyeni gizleyin:** isim, seviye, PvP simgesi, dinlenme simgesi ve daha fazlası.

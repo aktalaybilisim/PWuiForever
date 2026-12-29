@@ -6,7 +6,7 @@ local ADDON, ns = ...
 --   Theme     the theme, how bright it is, where it applies
 --   Skins     ready looks, the buttons' frame, the ends of the main bar
 --   Bars      one action bar, or all of them at once (ns.BAR_OPTIONS), and what holds for every bar
---   Frames    one unit frame, or all of them at once (ns.FRAME_OPTIONS), in four parts (ns.FRAME_PARTS)
+--   Frames    one unit frame, or all of them at once (ns.FRAME_OPTIONS), in five parts (ns.FRAME_PARTS)
 --   Minimap   its shape, the box of its icons (ns.MAP_OPTIONS), our own button there
 --   General   buffs, experience, windows, language
 -- The lines are data: ns.SETTINGS and the lists of options in Data.lua; what stands where is worked out here (flow).

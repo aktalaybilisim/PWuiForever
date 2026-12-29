@@ -15,7 +15,7 @@ small party frames get a bigger one of ours in their place, and that can be turn
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Version 0.1.1. Everything runs inside the game.
+Version 0.1.2. Everything runs inside the game.
 
 ## Features
 
@@ -80,6 +80,8 @@ You, your target, your focus, the target of each, your pet and your party have t
   health the empty part turns red, at a quarter it is all red: on you, your party, and a friend you target.
 - **A fight glows round the whole frame:** red in a fight, gold while you rest, and in the colour of the threat on you or your
   target. The game's own glow, a line through the bar, is one box away.
+- **Crossed swords in a fight** beside your frame, your target's and your focus's, 50% to 250% big. Of a target and a focus
+  only for players: in PvP you see at a glance whether they are in combat.
 - **A whole elite frame for yourself:** the game's dragon round your portrait, in gold or silver, with or without wings, and
   all the metal of the frame in the same gold or silver. *Dark elite frame* gives both the theme's colour instead.
 - **Opacity** of the whole frame.
