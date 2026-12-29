@@ -128,6 +128,12 @@ local function all()
 	for bar in pairs(bars) do paint(bar, true) end
 end
 
+-- A bar of ours that stands in for one of the game's (HealthBar.lua): in the colour that one has.
+function UnitFrames.paint(bar, key)
+	register(bar, nil, key)
+	paint(bar, true)
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Pieces, portrait, opacity
 

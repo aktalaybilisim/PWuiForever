@@ -3,7 +3,7 @@
 ## Notes: A plain, tidy look for the game's own interface in a theme you choose: frames and windows in one colour, class coloured health bars, unit frames set one by one in Edit Mode, clean action buttons and buffs. Everything stays the game's own art.
 ## Notes-trTR: Oyunun kendi arayüzüne, seçtiğin temada sade ve derli toplu bir görünüm: tek renkte çerçeveler ve pencereler, sınıf renginde can barları, Düzenleme Modu'nda tek tek ayarlanan birim çerçeveleri, temiz aksiyon düğmeleri ve buff'lar. Her şey oyunun kendi görselleriyle kalır.
 ## Author: aktalaybilisim
-## Version: 0.1.0
+## Version: 0.1.1
 ## SavedVariables: PWuiForeverDB
 ## IconTexture: Interface\AddOns\PWuiForever\Media\Logo
 ## AddonCompartmentFunc: PWuiForever_OnAddonCompartmentClick

@@ -15,7 +15,7 @@ small party frames get a bigger one of ours in their place, and that can be turn
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Version 0.1.0. Everything runs inside the game.
+Version 0.1.1. Everything runs inside the game.
 
 ## Features
 

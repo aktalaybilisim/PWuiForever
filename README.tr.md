@@ -16,7 +16,7 @@ kapatılabilir.
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Sürüm 0.1.0. Her şey oyunun içinde çalışır.
+Sürüm 0.1.1. Her şey oyunun içinde çalışır.
 
 ## Özellikler
 

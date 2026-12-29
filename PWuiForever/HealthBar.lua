@@ -9,9 +9,10 @@ local ADDON, ns = ...
 -- rooms are 14 and 13 high with an edge of the metal between them. The bar covers that edge as far as it is full, and a
 -- ground of ours, the game's picture behind a cast bar, covers it where the bar is empty.
 --
--- The bars belong to protected frames: they are changed out of a fight only. The game lays a target's bar anew at every
--- change of target, in a fight too, but never touches how tall it is nor the corner we hold its box by. What it does set
--- again are the shape and a text, which are free: ours over them each time.
+-- The bars are protected, each by its own template: they are changed out of a fight only. The game lays a target's bar anew
+-- at every change of target, in a fight too, but never touches how tall it is nor the corner we hold its box by. What it does
+-- set again are the shape and a text, which are free: ours over them each time. Yours it makes low again (a vehicle, a third
+-- bar, a reload): in a fight a bar of ours then stands over it, as tall as yours was, until the fight ends (stand).
 --
 -- How much is left has to be seen at a glance: what is empty is nearly black in every theme, a bar in a colour has a bright
 -- picture (bright), a light stands at its end (light), and what is empty turns red when little is left (`lowHealth`, warn).
@@ -25,8 +26,8 @@ local RED = "widgetstatusbar-fill-white"
 local CLAMP = "CLAMPTOBLACKADDITIVE"
 
 local HealthBar = {}
--- key -> { box, bar, mask, texts, art, picture, mana, below, ground, under, red, foot, on = the bar is tall now: how far the
--- foot of the frame is down, edge = what is between the bars, last = where the health bar ends }
+-- key -> { box, bar, mask, texts, art, picture, mana, below, ground, under, red, foot, stand, on = the bar is tall now: how
+-- far the foot of the frame is down, edge = what is between the bars, last = where the game's own bar ends, made tall by us }
 local frames = {}
 
 -- Numbers in the units of the game's frame (232 x 100), from its top. What is seen of the two bars: from the top of the
@@ -335,44 +336,100 @@ local function off(key)
 	if b.ground then HealthBar.light(b.bar, false) end
 end
 
+-- The pictures of ours behind the bars, made once.
+local function pieces(key)
+	local b = frames[key]
+	if b.ground then return end
+	b.ground, b.under = ground(b), ground(b)
+	b.red = HealthBar.red(b.art:CreateTexture(nil, "BACKGROUND", nil, 4))
+	b.foot = HealthBar.foot(b.art, key == "player" and "player" or "target")
+	for _, tex in ipairs(b.foot.list) do
+		if key == "player" then ns.UnitFrames.plate(tex) else Skin.dark(tex, "unit") end
+	end
+end
+
+-- Where they are, and the light at the end of `bar`, with a health bar down to `last`.
+local function behind(b, at, bar, last, foot, between)
+	local high = last - at.first
+	put(b.ground, b, at.x, at.first, at.wide, high)
+	put(b.red, b, at.x, at.first, at.wide, high)
+	local from = between == "metal" and at.mana or last
+	put(b.under, b, at.x, from, at.wide, foot - from)
+	HealthBar.light(bar, true, high + 4)
+end
+
+local function fill(b)
+	local unit = b.bar.unit or "player"
+	b.stand:SetMinMaxValues(0, UnitHealthMax(unit)) -- (hidden numbers in a fight: only handed on)
+	b.stand:SetValue(UnitHealth(unit))
+end
+
+-- Your bar in a fight, while the game's own is low and nobody but the game may move it: one of ours over it, which is free.
+-- The mana bar and the foot of the frame are the game's until the fight ends.
+local function stand()
+	local b = frames.player
+	local low, between = wanted("player")
+	if not low then
+		if b.stand then b.stand:Hide() end
+		if b.on then
+			b.on = nil
+			dress("player")
+		end
+		return
+	end
+	pieces("player")
+	if not b.stand then
+		local s = CreateFrame("StatusBar", nil, b.box)
+		s.unit = "player"
+		local tex = s:CreateTexture(nil, "BACKGROUND", nil, 1) -- over the game's, under the numbers and the name
+		s:SetStatusBarTexture(tex)
+		tex:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health")
+		b.stand = s
+	end
+	local last, _, foot = HealthBar.rooms("player", MINE, 0)
+	local top, tall = HealthBar.room(MINE.first, last)
+	b.stand:SetFrameLevel(b.bar:GetFrameLevel())
+	b.stand:SetSize(124, tall)
+	b.stand:SetPoint("TOPLEFT", b.box, "TOPLEFT", 0, 46 - top)
+	b.on, b.edge = 0, between
+	behind(b, MINE, b.stand, last, foot, between)
+	fill(b)
+	ns.UnitFrames.paint(b.stand, "player")
+	b.stand:Show()
+	dress("player")
+	warn("player")
+end
+
 local function refresh(key)
 	local b = frames[key]
-	if not b or b.waiting then return end
-	local down, edge = wanted(key)
-	if b.on == down and b.edge == edge and not b.anew and not b.late then return end
-	b.waiting = true
-	ns.afterCombat(function()
-		b.waiting = nil
-		local at = key == "player" and MINE or THEIRS
-		local low, between = wanted(key)
-		if low and not b.ground then
-			b.ground, b.under = ground(b), ground(b)
-			b.red = HealthBar.red(b.art:CreateTexture(nil, "BACKGROUND", nil, 4))
-			b.foot = HealthBar.foot(b.art, key == "player" and "player" or "target")
-			for _, tex in ipairs(b.foot.list) do
-				if key == "player" then ns.UnitFrames.plate(tex) else Skin.dark(tex, "unit") end
+	if not b then return end
+	if not b.waiting then
+		local down, edge = wanted(key)
+		if b.on == down and b.edge == edge and not b.anew and not b.late then return end
+		b.waiting = true
+		ns.afterCombat(function()
+			b.waiting = nil
+			if b.stand then b.stand:Hide() end
+			local at = key == "player" and MINE or THEIRS
+			local low, between = wanted(key)
+			if low then pieces(key) end
+			local own = b.anew and b.last == nil and low == nil -- the game has just laid it itself
+			local top, foot
+			b.on, b.edge, b.anew, b.last = low, between, nil, nil
+			if low then b.last, top, foot = HealthBar.rooms(key, at, low) end
+			if not own then lay[key](b) end
+			mana(b, at, top, foot)
+			hang(b)
+			if low then
+				behind(b, at, b.bar, b.last, foot, between)
+			elseif b.ground then
+				HealthBar.light(b.bar, false)
 			end
-		end
-		local own = b.anew and b.last == nil and low == nil -- the game has just laid it itself
-		local top, foot
-		b.on, b.edge, b.anew, b.last = low, between, nil, nil
-		if low then b.last, top, foot = HealthBar.rooms(key, at, low) end
-		if not own then lay[key](b) end
-		mana(b, at, top, foot)
-		hang(b)
-		if low then
-			local high = b.last - at.first
-			put(b.ground, b, at.x, at.first, at.wide, high)
-			put(b.red, b, at.x, at.first, at.wide, high)
-			local from = between == "metal" and at.mana or b.last
-			put(b.under, b, at.x, from, at.wide, foot - from)
-			HealthBar.light(b.bar, true, high + 4)
-		elseif b.ground then
-			HealthBar.light(b.bar, false)
-		end
-		dress(key)
-		warn(key)
-	end)
+			dress(key)
+			warn(key)
+		end)
+	end
+	if b.waiting and key == "player" and (b.anew or b.last == nil) then stand() end
 end
 
 -- Where a region hangs, or nil: the game may hide that too, as that of a text with a hidden number in it.
@@ -403,7 +460,12 @@ local function add(key, art, content)
 		b.mana = { bar = power, mask = cut, high = cut:GetHeight(), cut = shaped, point = hung, full = path(power, "FullPowerFrame") }
 	end
 	frames[key] = b
-	for _, script in ipairs({ "OnValueChanged", "OnMinMaxChanged" }) do bar:HookScript(script, function() warn(key) end) end
+	for _, script in ipairs({ "OnValueChanged", "OnMinMaxChanged" }) do
+		bar:HookScript(script, function()
+			if b.stand and b.stand:IsShown() then fill(b) end
+			warn(key)
+		end)
+	end
 end
 
 -- What hangs under the frame of `key`: the game has just put it there, by the call with this name.

@@ -284,8 +284,8 @@ local function healthBar(unit)
 	b._fill._atlas = "UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Health"
 	return b
 end
--- A region with all of its points, not only the last. held: it belongs to a protected frame, so an addon cannot move it in a
--- fight; the game can.
+-- A region with all of its points, not only the last. held: it is protected (the health and mana bars and their boxes are,
+-- each by its own template), so an addon cannot move it in a fight; the game can.
 local byGame = false
 local function pinned(held)
 	local f = frameStub()
@@ -1148,6 +1148,15 @@ do
 		for _, f in ipairs(frames) do if f._parent == of and f._atlas == "UI-CastingBar-Background" then return f end end
 	end
 	local function near(a, b) return math.abs(a - b) < 0.05 end
+	local function standIn() -- ours, over your bar while the game keeps us from it
+		for _, f in ipairs(frames) do if f._parent == mine and f.unit == "player" then return f end end
+	end
+	local function standsFrom(first, last)
+		local s = standIn()
+		if not (s and s._shown) then return false end
+		local top, high = 46 - s._point[5], s._size[2]
+		return math.abs(top + high * 3.5 / 20 - first) < 0.3 and math.abs(top + high * 16.5 / 20 - last) < 0.3
+	end
 	-- From the top of the frame to what is seen of a bar, and to the shape it is cut in: they have to be the same strip.
 	local function seen(top, high) return top + high * 3.5 / 20, top + high * 16.5 / 20 end
 	local function check(box, top, first, last, what)
@@ -1225,13 +1234,39 @@ do
 	check(theirs, theirTop(), 27, 57.3, "another target in a fight: the game lays the bar anew, it stays as tall")
 	expect(near(theirs.HealthBarMask.high / 32, bar.high / 20) and near(theirs.HealthBarMask.points.TOPLEFT[4] - 3, 6 * bar.high / 20)
 		and near(middle - theirs.RightText.points.RIGHT[4], 51.5), "with its shape and its numbers")
-	PlayerFrame_UpdateHealthBarVisuals()
-	expect(#errors == 0 and mine.HealthBar.high == 20 and ground(PlayerFrame.PlayerFrameContainer)._shown == false, "yours laid anew in a fight: it waits")
+	do
+		local behind, red = ground(PlayerFrame.PlayerFrameContainer), nil
+		for _, f in ipairs(frames) do if f._parent == PlayerFrame.PlayerFrameContainer and f._atlas == "widgetstatusbar-fill-white" then red = f end end
+		expect(standIn() == nil, "(no bar of ours stands over yours as long as yours is tall)")
+		PlayerFrame_UpdateHealthBarVisuals()
+		local s = standIn()
+		expect(#errors == 0 and mine.HealthBar.high == 20 and standsFrom(28.5, 59.5) and behind._shown == true, "yours laid anew in a fight: the game's waits, one of ours stands over it as tall as it was")
+		local a, b = s._bar, mine.HealthBar._bar
+		expect(same(a, b[1], b[2], b[3]) and s._fill._atlas == mine.HealthBar._fill._atlas and s._fill._mask._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health"
+			and s:GetFrameLevel() == mine.HealthBar:GetFrameLevel(), "in its colour, its picture and its shape")
+		s._value, red._alpha = nil, 0
+		mine.HealthBar:SetValue(300)
+		expect(#errors == 0 and s._value == HIDDEN and s._most == 2400 and red._shown == true and red._alpha == HIDDEN, "it follows your health, and the red warns as before")
+		ns.frameSet("player", "classHealth", false)
+		expect(same(s._bar, 1, 1, 1) and s._fill._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health", "without a colour: the game's green")
+		ns.frameSet("player", "classHealth", true)
+		ns.frameSet("player", "bigHealth", false)
+		expect(#errors == 0 and s._shown == false and behind._shown == false, "the tall bar switched off in a fight: the game's")
+		ns.frameSet("player", "bigHealth", true)
+		expect(standsFrom(28.5, 59.5) and behind._shown == true, "and on")
+		PlayerFrame.state = "vehicle"
+		PlayerFrame_UpdateHealthBarVisuals()
+		expect(#errors == 0 and s._shown == false and behind._shown == false and red._shown == false, "into a vehicle: the game's frame, nothing of ours")
+		PlayerFrame.state = "player"
+		PlayerFrame_UpdateHealthBarVisuals()
+		expect(#errors == 0 and standsFrom(28.5, 59.5) and behind._shown == true and red._shown == true, "out of it in the same fight: tall again")
+	end
 	ns.frameSet("target", "bigHealth", false)
 	expect(#errors == 0 and bar.high > 40 and theirs.points.TOPLEFT ~= nil, "switched off in a fight: nothing that is protected moves")
 	combat = false
 	fire("PLAYER_REGEN_ENABLED")
 	check(mine, myTop(), 28.5, 59.5, "after the fight yours is tall again")
+	expect(standIn()._shown == false and ground(PlayerFrame.PlayerFrameContainer)._shown == true, "and the one of ours is gone")
 	expect(bar.high == 20 and theirs.points.TOPLEFT == nil and theirs.points.BOTTOMRIGHT[3] == 147 and theirs.HealthBarMask.high == 32
 		and theirs.HealthBarMask.points.TOPLEFT[4] == 9 and theirs.RightText.points.RIGHT[4] == 0 and ground(art)._shown == false, "and your target's as the game made it")
 	expect(targetName._font == GameFontNormalSmall and same(targetName._textColor, 1, 0.82, 0) and strip._alpha == 1 and PlayerName._font == GameFontNormalSmallOutline,
@@ -1293,7 +1328,15 @@ do
 		art.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn")
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
-		expect(#errors == 0 and mineAt(61, 71) and feet(container) == 0, "the game lays yours anew in a fight: its own until the end of it, foot and all")
+		expect(#errors == 0 and mineAt(61, 71) and feet(container) == 0, "the game lays yours anew in a fight: its mana bar until the end of it, foot and all")
+		expect(standsFrom(28.5, 59.5), "with a tall health bar over it")
+		PlayerFrame.activeAlternatePowerBar = {}
+		PlayerFrame_UpdateHealthBarVisuals()
+		PlayerFrame_UpdateManaBarVisuals()
+		expect(#errors == 0 and standsFrom(28.5, 59.5) and feet(container) == 0, "with a third bar too")
+		PlayerFrame.activeAlternatePowerBar = nil
+		PlayerFrame_UpdateHealthBarVisuals()
+		PlayerFrame_UpdateManaBarVisuals()
 		combat = false
 		fire("PLAYER_REGEN_ENABLED")
 		expect(mineAt(61, 77) and feet(container) == 3, "then taller again")
@@ -3179,10 +3222,13 @@ do
 	combat = true
 	local again = load()
 	PlayerFrame_UpdateHealthBarVisuals()
-	expect(#errors == 0 and box.HealthBar.high == 20, "it waits for the end of the fight")
+	local over
+	for _, f in ipairs(frames) do if f._parent == box and f.unit == "player" then over = f end end
+	expect(#errors == 0 and box.HealthBar.high == 20 and over._shown == true and over._size[2] > 40, "the game's bar waits for the end of the fight, ours stands over it")
 	combat = false
 	fire("PLAYER_REGEN_ENABLED")
 	PlayerFrame_UpdateHealthBarVisuals()
+	expect(over._shown == false, "after it ours goes")
 	expect(#errors == 0 and box.HealthBar.high > 40 and box.RightText.points.RIGHT[3] == -2 and box.RightText.points.RIGHT[4] == 0
 		and box.LeftText.points.LEFT[3] == 2, "then the bar is tall, with its numbers where the game has them")
 	again.frameSet("player", "manaTall", 1.6)

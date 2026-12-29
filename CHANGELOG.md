@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- **Your health bar stays tall in a fight.** Where the game drew your frame anew during a fight (entering or leaving a
+  vehicle, a third bar that comes or goes, a `/reload`) the health bar was the game's short one until the fight ended,
+  without the red that warns you of low health. The game lets no addon move that bar in a fight, so one of ours now stands
+  over it, in the same colour and with the red, until the fight ends. A taller mana bar comes back after the fight.
+
 ## 0.1.0
 
 The first version, for WoW Forever 1.60.1.
