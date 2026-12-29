@@ -1,0 +1,763 @@
+local ADDON, ns = ...
+
+-- The game's unit frames: you, your target and focus, their targets, your pet, your party. Each has settings of its own
+-- (ns.FRAME_OPTIONS in Data.lua, saved in db.frames[key]):
+--   colours    the health bar in the class colour of a player or the reaction colour of a creature, the name too
+--   pieces     the name, the level, the glow, the PvP icon and more can be taken out of sight
+--   portrait   the icon of a player's class in place of the face
+--   glow       what the game lights up in a fight goes round the whole frame
+--   ornament   your frame is an elite's, a boss's or a rare one's: the game's dragon, and all of the frame in its metal
+--   opacity    how solid the whole frame is
+--   size       of you, your target and focus, on top of the one in Edit Mode; you and your target as a pair
+--   size and place of a target's target: it has no box in Edit Mode, so these two are ours
+-- The frames stay the game's. Where you, your target, focus, pet and party stand is Edit Mode's.
+--
+-- The game never colours these health bars itself (their green is in the picture), so a bar we coloured stays so until
+-- its unit changes: we colour after the game filled it (UnitFrameHealthBar_Update) and when the unit behind it changes.
+local Skin = ns.Skin
+local path = Skin.path
+
+local UnitFrames = {}
+
+local bars = setmetatable({}, { __mode = "k" })    -- health bar -> { name = its name's font string, key = whose settings }
+local shown = setmetatable({}, { __mode = "k" })   -- health bar -> { r, g, b } we gave it
+local grey = setmetatable({}, { __mode = "k" })    -- health bar -> true while we took the colour out of its picture
+local named = setmetatable({}, { __mode = "k" })   -- font string -> the colour key we gave it
+local inBar = setmetatable({}, { __mode = "k" })   -- font string -> the font it had before it stood in a health bar
+local members = setmetatable({}, { __mode = "k" }) -- party member frames that are known
+local owners = setmetatable({}, { __mode = "k" })  -- a frame of the game's -> whose settings it follows
+local dimmed = setmetatable({}, { __mode = "k" })  -- frame -> true while we made it less solid
+local icons = setmetatable({}, { __mode = "k" })   -- frame -> true while its portrait is a class icon of ours
+local moved = setmetatable({}, { __mode = "k" })   -- a target's target -> true while it is not where the game put it
+local entries = {}                                 -- key -> { { frame =, parent =, parts = { option -> { regions } } }, ... }
+local waiting = {}                                 -- key -> true: its place is set when the fight ends
+
+-- ---------------------------------------------------------------------------------------------
+-- Colours
+
+-- "color", r, g, b: paint it. "offline": grey, as the game shows an offline party member. nil: as the game draws it.
+local function wanted(unit, cfg)
+	if not unit or not UnitExists(unit) then return nil end
+	if not UnitIsConnected(unit) then return "offline" end
+	local r, g, b
+	if cfg.classHealth then r, g, b = Skin.classColor(unit) end
+	if not r and cfg.reactionHealth then r, g, b = Skin.reactionColor(unit) end
+	if r then return "color", r, g, b end
+	return nil
+end
+
+local function paintName(name, unit, cfg, key)
+	-- In the health bar (HealthBar.lua) it is white with an edge, to be read over every colour a bar can have.
+	local inside = ns.HealthBar.has(key)
+	if inside and not inBar[name] then
+		inBar[name] = name:GetFontObject() or GameFontNormalSmall
+		name:SetFontObject(GameFontNormalSmallOutline)
+		named[name] = nil
+	elseif not inside and inBar[name] then
+		name:SetFontObject(inBar[name])
+		inBar[name] = nil
+		named[name] = true -- to be coloured as the game has it
+	end
+	local r, g, b
+	if cfg.classNames and unit then
+		local ok, cr, cg, cb = pcall(Skin.classColor, unit)
+		if not ok then return end
+		r, g, b = cr, cg, cb
+	end
+	if inside and (not r or cfg.classHealth) then r, g, b = 1, 1, 1 end -- (on a bar in the same colour it could not be read)
+	if r then
+		local code = r * 65536 + g * 256 + b
+		if named[name] ~= code then
+			named[name] = code
+			name:SetTextColor(r, g, b)
+		end
+	elseif named[name] then
+		named[name] = nil
+		name:SetTextColor(1, 0.82, 0) -- the game's own gold
+	end
+end
+
+local function paint(bar, force)
+	local info = bars[bar]
+	if not info then return end
+	local unit = bar.unit
+	local cfg = ns.db.frames[info.key]
+	local ok, state, r, g, b = pcall(wanted, unit, cfg)
+	if not ok then state = nil end -- hidden in this fight: the game's look, not the colour of the unit before
+	local old = shown[bar]
+	if state == "color" then
+		if force or not old or old[1] ~= r or old[2] ~= g or old[3] ~= b then
+			if bar.SetStatusBarDesaturated then bar:SetStatusBarDesaturated(true) end
+			grey[bar] = true
+			ns.HealthBar.bright(bar, true)
+			bar:SetStatusBarColor(r, g, b)
+			if old then
+				old[1], old[2], old[3] = r, g, b
+			else
+				shown[bar] = { r, g, b }
+			end
+		end
+	else
+		if old then
+			shown[bar] = nil
+			ns.HealthBar.bright(bar, false)
+			bar:SetStatusBarColor(1, 1, 1)
+		end
+		-- The game greys an offline party member itself, and nothing else: the grey is ours to keep and to undo.
+		if state == "offline" then
+			if (force or not grey[bar]) and bar.SetStatusBarDesaturated then bar:SetStatusBarDesaturated(true) end
+			grey[bar] = true
+		elseif grey[bar] then
+			grey[bar] = nil
+			if bar.SetStatusBarDesaturated then bar:SetStatusBarDesaturated(false) end
+		end
+	end
+	if info.name then paintName(info.name, unit, cfg, info.key) end
+end
+
+-- key: whose settings this bar follows, one of ns.FRAMES (each frame has its own).
+local function register(bar, name, key)
+	if type(bar) ~= "table" or type(bar.SetStatusBarColor) ~= "function" then return nil end
+	if not bars[bar] then
+		bars[bar] = { key = key, name = (type(name) == "table" and type(name.SetTextColor) == "function") and name or nil }
+	end
+	return bar
+end
+
+local function all()
+	for bar in pairs(bars) do paint(bar, true) end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Pieces, portrait, opacity
+
+-- One frame of the game's under the settings of `key`. parts: for each "hide" option the pieces it takes out of sight.
+local function entry(key, frame, parts, parent)
+	if type(frame) ~= "table" then return nil end
+	entries[key] = entries[key] or {}
+	local e = { frame = frame, parts = parts or {}, parent = parent }
+	table.insert(entries[key], e)
+	owners[frame] = key
+	return e
+end
+
+-- The game's own icon of a class, or nil: not a player, hidden in this fight, or no such picture on this client.
+local atlases = {}
+local function classAtlas(unit)
+	if not UnitIsPlayer(unit) then return nil end
+	local class = UnitClassBase and UnitClassBase(unit)
+	if class == nil then
+		local _
+		_, class = UnitClass(unit)
+	end
+	if type(class) ~= "string" or ns.secret(class) then return nil end
+	local atlas = atlases[class]
+	if atlas == nil then
+		atlas = (type(GetClassAtlas) == "function" and GetClassAtlas(class)) or ("classicon-" .. class:lower())
+		atlas = Skin.atlas(atlas) and atlas or false
+		atlases[class] = atlas
+	end
+	return atlas or nil
+end
+
+-- After the game drew a portrait (it does so for a target's target every frame): ours over it, if this frame asks.
+local function portrait(frame)
+	local key = owners[frame]
+	if not key or not ns.db then return end
+	if not ns.db.frames[key].classPortrait then return end
+	local tex, unit = frame.portrait, frame.unit
+	if type(tex) ~= "table" or type(tex.SetAtlas) ~= "function" or not unit then return end
+	local ok, atlas = pcall(classAtlas, unit)
+	if ok and atlas then
+		icons[frame] = true
+		tex:SetAtlas(atlas)
+	end
+end
+
+-- The elite frame. The game has only a dragon for it, round the portrait, and leaves the frame itself in its bronze. So
+-- that the two are one piece the metal of your frame (its ring, the edges of its bars, the ring of your level) takes the
+-- dragon's: the same picture without its bronze, in gold or in silver. Under the theme both are as dark as it wants them,
+-- the dragon half as much, or its scales could not be seen.
+--
+-- The dragons the game has for a target's portrait, with how far it moves each from the top right corner of the target's
+-- frame. On your side it is the same picture mirrored, round your portrait: that one is 1 px further from its own corner,
+-- both ways.
+local GOLD, SILVER = { 1, 0.80, 0.35 }, { 1, 1, 1 } -- measured on the dragons
+local ORNAMENTS = {
+	elite = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold", 0, 1, GOLD },
+	winged = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold-Winged", 11, -4, GOLD },
+	silver = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver", 0, 1, SILVER },
+	rare = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged", 8, -7, SILVER },
+}
+local ornament
+local plates = {}     -- what of your frame is made of metal
+local driving = false -- in a vehicle the frame is the vehicle's
+
+local function decorate()
+	local cfg = ns.db.frames.player
+	local want = ORNAMENTS[cfg.ornament]
+	if want and not Skin.atlas(want[1]) then want = nil end
+	local keep = want and not cfg.eliteDark or nil -- gold and silver, whatever the theme is
+	for i = 1, #plates do
+		if want and not driving then Skin.metal(plates[i], want[4], keep) else Skin.metal(plates[i]) end
+	end
+	if not want then
+		if ornament then ornament:Hide() end
+		return
+	end
+	local container = path(PlayerFrame, "PlayerFrameContainer")
+	if not container or type(container.CreateTexture) ~= "function" then return end
+	if not ornament then
+		ornament = container:CreateTexture(nil, "ARTWORK", nil, 2) -- the layer the target's is in
+		Skin.dark(ornament, "unit", true, true)
+	end
+	Skin.metal(ornament, nil, keep)
+	ornament:SetTexCoord(1, 0, 0, 1) -- mirrored: the coordinates before the atlas, as the game's own nine-slices do it
+	ornament:SetAtlas(want[1], true)
+	ornament:ClearAllPoints()
+	ornament:SetPoint("TOPLEFT", container, "TOPLEFT", -want[2] - 1, want[3] - 1)
+	ornament:SetShown(not driving)
+end
+
+-- One more piece of your frame's metal (its foot: HealthBar.lua).
+function UnitFrames.plate(tex)
+	plates[#plates + 1] = Skin.dark(tex, "unit")
+	decorate()
+end
+
+-- The glow. The game's own is a ring in the portrait and a line along the strip of the name, which would go through the
+-- middle of a tall health bar: red in a fight, gold while you rest, and in the colour of the threat on you or your target.
+-- `outerGlow`: the same signs as a glow round the whole frame, the game's art of a target's frame. On your side it is
+-- mirrored: the one the game has for you still has a corner under the portrait that Forever's frame does not.
+local GLOW = "UI-HUD-UnitFrame-Target-PortraitOn-OuterGlow"
+local AROUND = { -5.4, -4.2, 239.8, 107.5 }          -- x, y, width, height, from the top left corner of the game's frame
+local AROUND_MINE = { -5.7, -4.6, 242.4, 110.2 }
+local glows = {}                                    -- key -> { tex, from = the game's own, what matters most first }
+
+-- With the foot of the frame lower than the game has it (HealthBar.lua) the glow is laid in five: what is over the foot; what
+-- is under the portrait; under the bars, lower; between, stretched; and at the portrait the outer corner's mirror image.
+-- Each: from x1 to x2, where to (nil: where it is).
+local SEAM = 60
+local CUT = { { 101, 236.7 }, { -5.7, 86 }, { 196, 236.7, 60.3 } }       -- your bars, your portrait, the corner
+local CUT_THEIRS = { { -5.4, 130.5 }, { 145, 234.4 }, { -5.4, 38, 130.5 } }
+
+local function pulse(tex, on)
+	if on and not tex.beat then
+		tex.beat = tex:CreateAnimationGroup()
+		tex.beat:SetLooping("BOUNCE")
+		local a = tex.beat:CreateAnimation("Alpha")
+		a:SetFromAlpha(1)
+		a:SetToAlpha(0.45)
+		a:SetDuration(0.8)
+		a:SetSmoothing("IN_OUT")
+	end
+	if not tex.beat then return end
+	if on then tex.beat:Play() else tex.beat:Stop() end
+end
+
+-- x, y: where the picture of the frame begins in `parent`, if that is not as big as the game's frame.
+function UnitFrames.glow(parent, mirrored, x, y)
+	if type(parent) ~= "table" or type(parent.CreateTexture) ~= "function" or not Skin.atlas(GLOW) then return nil end
+	local at = mirrored and AROUND_MINE or AROUND
+	local parts, down, shown, beating, alpha, colour = {}, 0, false, false, 1, nil
+	x, y = x or 0, y or 0
+	local function part(i)
+		if not parts[i] then
+			parts[i] = parent:CreateTexture(nil, "BACKGROUND", nil, -8) -- behind the frame
+			parts[i]:Hide()
+		end
+		return parts[i]
+	end
+	local whole = part(1)
+	if mirrored then whole:SetTexCoord(1, 0, 0, 1) end -- (before the atlas, see decorate)
+	whole:SetAtlas(GLOW)
+	whole:SetSize(at[3], at[4])
+	whole:SetPoint("TOPLEFT", parent, "TOPLEFT", at[1] - x, y - at[2])
+
+	local glow = { parts = parts }
+	local function each(fn)
+		for i = 1, #parts do fn(parts[i], (i == 1) == (down == 0)) end
+	end
+	function glow:SetVertexColor(...)
+		colour = { ... }
+		each(function(tex) tex:SetVertexColor(unpack(colour, 1, 3)) end)
+	end
+	function glow:SetAlpha(a)
+		alpha = a
+		each(function(tex) tex:SetAlpha(a) end)
+	end
+	function glow:SetShown(on)
+		shown = on
+		each(function(tex, used) tex:SetShown(on and used) end)
+	end
+	function glow:Show() self:SetShown(true) end
+	function glow:Hide() self:SetShown(false) end
+	function glow:Beat(on)
+		if beating == on then return end
+		beating = on
+		each(function(tex) pulse(tex, on) end)
+	end
+	function glow:Lower(by)
+		if by == down then return end
+		down = by
+		if by > 0 then
+			local function piece(i, x1, x2, y1, y2, to, top, tall, turned)
+				local a, b = (x1 - at[1]) / at[3], (x2 - at[1]) / at[3]
+				if mirrored then a, b = 1 - a, 1 - b end
+				if turned then a, b = b, a end
+				local tex = part(i)
+				Skin.slice(tex, GLOW, a, b, (y1 - at[2]) / at[4], (y2 - at[2]) / at[4])
+				tex:SetSize(x2 - x1, tall)
+				tex:SetPoint("TOPLEFT", parent, "TOPLEFT", to - x, y - top)
+			end
+			local bars, face, corner = unpack(mirrored and CUT or CUT_THEIRS)
+			local left, top, right, foot = at[1], at[2], at[1] + at[3], at[2] + at[4]
+			piece(2, left, right, top, SEAM, left, top, SEAM - top)
+			piece(3, face[1], face[2], SEAM, foot, face[1], SEAM, foot - SEAM)
+			piece(4, bars[1], bars[2], SEAM, foot, bars[1], SEAM + by, foot - SEAM)
+			piece(5, bars[1], bars[2], SEAM - 1, SEAM, bars[1], SEAM, by)
+			piece(6, corner[1], corner[2], SEAM, foot, corner[3], SEAM + by, foot - SEAM, true)
+		end
+		if colour then self:SetVertexColor(unpack(colour, 1, 3)) end
+		self:SetAlpha(alpha)
+		self:SetShown(shown)
+		if beating then -- all of them from the start, or they would not beat as one
+			each(function(tex) pulse(tex, false) end)
+			each(function(tex) pulse(tex, true) end)
+		end
+	end
+	return glow
+end
+
+function UnitFrames.lower(key, down)
+	local g = glows[key]
+	if g and g.tex then g.tex:Lower(down) end
+end
+
+-- Does ours take the place of the game's now? A vehicle and a small creature have frames of another shape.
+local function around(key)
+	local g = glows[key]
+	if not g.tex or not ns.db.frames[key].outerGlow then return false end
+	if key == "player" then return not driving end
+	local art = g.from[1]:GetAtlas()
+	return not (type(art) == "string" and not ns.secret(art) and art:lower():find("minusmob", 1, true))
+end
+
+local function glowing(key)
+	local g, cfg = glows[key], ns.db.frames[key]
+	if not g then return end
+	local ours, from = around(key), nil
+	for i = 1, #g.from do
+		local theirs = g.from[i]
+		Skin.fade(theirs, cfg.hideGlow or ours)
+		local on = theirs:IsShown()
+		if not from and not ns.secret(on) and on then from = theirs end
+	end
+	if not g.tex then return end
+	if not ours or cfg.hideGlow then from = nil end
+	if from then
+		local r, green, b = from:GetVertexColor()
+		g.tex:SetVertexColor(r, green, b)
+		-- A fight beats, a threat stands still, a rest is only a shine.
+		g.tex:SetAlpha((key == "player" and not PlayerFrame.inCombat) and 0.5 or 0.9)
+	end
+	g.tex:SetShown(from ~= nil)
+	g.tex:Beat(from ~= nil and key == "player" and PlayerFrame.inCombat and true or false)
+end
+
+local function lights(key, parent, ...)
+	local g = { from = {} }
+	for i = 1, select("#", ...) do
+		local theirs = select(i, ...)
+		if theirs then
+			g.from[#g.from + 1] = theirs
+			for _, method in ipairs({ "Show", "Hide", "SetShown", "SetVertexColor", "SetAtlas" }) do
+				hooksecurefunc(theirs, method, function() if ns.db then glowing(key) end end)
+			end
+		end
+	end
+	if #g.from == 0 then return end
+	g.tex = UnitFrames.glow(parent, key == "player")
+	glows[key] = g
+end
+
+local function dress(key)
+	glowing(key)
+	local list = entries[key]
+	if not list then return end
+	local cfg = ns.db.frames[key]
+	for i = 1, #list do
+		local e = list[i]
+		for option, regions in pairs(e.parts) do
+			-- (a name that stands in the health bar has no strip behind it)
+			local gone = cfg[option] or (option == "hideRep" and ns.HealthBar.has(key))
+			for j = 1, #regions do Skin.fade(regions[j], gone) end
+		end
+		local frame = e.frame
+		-- opacity: only frames the player made less solid are touched, and given back at 100%
+		local a = cfg.alpha
+		if type(a) == "number" and type(frame.SetAlpha) == "function" and (a < 1 or dimmed[frame]) then
+			dimmed[frame] = a < 1 or nil
+			frame:SetAlpha(a)
+		end
+		-- Your portrait is cut with a square corner under that ornament: without it the corner would stick out of the ring.
+		if e.mask and (cfg.hideCorner or e.rounded) then
+			e.rounded = cfg.hideCorner or nil
+			e.mask:SetAtlas(cfg.hideCorner and "CircleMask" or "UI-HUD-UnitFrame-Player-Portrait-Mask")
+		end
+		-- portrait: ours now, or the game's again once
+		if cfg.classPortrait then
+			portrait(frame)
+		elseif icons[frame] then
+			icons[frame] = nil
+			if type(UnitFramePortrait_Update) == "function" then pcall(UnitFramePortrait_Update, frame) end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- You, your target, your focus: their size
+
+-- The game sets the scale of each when it loads a layout and when its "Frame Size" is changed in Edit Mode. Ours is a
+-- part of that one, given after it. The frame stays where it is held: a corner of it, for you and your target the ones
+-- that look at each other, so that as a pair they grow away from the middle of the screen.
+local SIZED = { player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame" }
+local native = {} -- key -> the scale the game gave it
+local sized = {}  -- key -> true while it is not that one
+
+-- The scale alone would move it too: how far it is from what it hangs on is counted in its own units. SetScaleBase and
+-- SetPointBase are the frame's plain ones: those of Edit Mode take notes on the frame.
+local function rescale(frame, to)
+	local from = frame:GetScale()
+	if type(from) ~= "number" or math.abs(from - to) < 0.0005 then return end
+	local setScale, setPoint = frame.SetScaleBase or frame.SetScale, frame.SetPointBase or frame.SetPoint
+	setScale(frame, to)
+	for i = 1, frame:GetNumPoints() do
+		local point, on, onPoint, x, y = frame:GetPoint(i)
+		if point then setPoint(frame, point, on, onPoint, (x or 0) * from / to, (y or 0) * from / to) end
+	end
+end
+
+local function keep(frame, parent, factor)
+	if type(frame) ~= "table" or type(frame.GetParent) ~= "function" or not parent or frame:GetParent() ~= parent then return end
+	rescale(frame, frame:GetScale() * factor)
+end
+
+-- Where you and your target stand, when numbers say it (`byNumber`): each from the bottom of the screen by the corner that
+-- looks at the middle, so the height is that of both at every size.
+local HELD = { player = "BOTTOMRIGHT", target = "BOTTOMLEFT" }
+local EDGE = 60       -- so much of a frame stays on the screen, whatever number is typed
+local standing = {}   -- key -> true while it is where our numbers put it
+
+local function clearPoints(frame) return (frame.ClearAllPointsBase or frame.ClearAllPoints)(frame) end
+
+-- Two numbers for where a frame is now: how far from the middle, how high.
+local function here(key)
+	local frame = _G[SIZED[key]]
+	if type(frame) ~= "table" or not HELD[key] then return nil end
+	local side, low
+	if key == "player" then side = frame:GetRight() else side = frame:GetLeft() end
+	low = frame:GetBottom()
+	local middle = UIParent:GetCenter()
+	if not (side and low and middle) then return nil end
+	local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local away = key == "player" and middle - side * k or side * k - middle
+	return math.floor(away + 0.5), math.max(0, math.floor(low * k - (UIParent:GetBottom() or 0) + 0.5))
+end
+
+local function stand(key)
+	if not HELD[key] then return end
+	local frame, cfg = _G[SIZED[key]], ns.db.frames[key]
+	local setPoint, scale = frame.SetPointBase or frame.SetPoint, frame:GetScale()
+	if cfg.byNumber then
+		local away = math.min(cfg.away, UIParent:GetWidth() / 2 - EDGE)
+		local high = math.min(cfg.high, UIParent:GetHeight() - EDGE)
+		standing[key] = true
+		clearPoints(frame)
+		setPoint(frame, HELD[key], UIParent, "BOTTOM", (key == "player" and -away or away) / scale, high / scale)
+	elseif standing[key] then
+		-- Back to where Edit Mode has it: what it saved, read and never written.
+		standing[key] = nil
+		local saved = path(frame, "systemInfo")
+		if not path(saved, "anchorInfo") then return end
+		clearPoints(frame)
+		for _, name in ipairs({ "anchorInfo", "anchorInfo2" }) do
+			local a = path(saved, name)
+			if a and a.point then setPoint(frame, a.point, a.relativeTo, a.relativePoint, (a.offsetX or 0) / scale, (a.offsetY or 0) / scale) end
+		end
+	end
+end
+
+local function resize(key)
+	local frame = _G[SIZED[key]]
+	if not native[key] or waiting[key] then return end
+	local cfg = ns.db.frames[key]
+	if cfg.size == 1 and not sized[key] and not cfg.byNumber and not standing[key] then return end -- as the game has it, and never touched by us
+	waiting[key] = true
+	-- They are protected: in a fight they keep the size they have.
+	ns.afterCombat(function()
+		waiting[key] = nil
+		local size = ns.db.frames[key].size
+		sized[key] = size ~= 1 or nil
+		local from, to = frame:GetScale(), native[key] * size
+		rescale(frame, to)
+		if key == "player" and from ~= to then
+			-- What hangs on your frame with a size of its own keeps it. The game does the same when it sizes your frame.
+			local below = type(GetPlayerBottomManagedFrameContainer) == "function" and GetPlayerBottomManagedFrameContainer()
+			keep(PetFrame, below, from / to)
+			keep(PlayerCastingBarFrame, frame, from / to)
+		end
+		stand(key)
+	end)
+end
+
+-- The game gave this one its scale: ours on top of it.
+local function given(key)
+	native[key] = _G[SIZED[key]]:GetScale()
+	if ns.db then resize(key) end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- A target's target: its size and place
+
+-- Where the game hangs it from its frame's bottom right corner, and at what scale. A small focus frame is drawn at 75%
+-- with its target scaled back up.
+local function base(key)
+	if key == "focustarget" and type(FocusFrame) == "table" and FocusFrame.smallSize then return 20, 8, 1.333 end
+	return 12, 10, 1
+end
+
+local function place(key)
+	local e = entries[key] and entries[key][1]
+	if not e or not e.parent then return end
+	local cfg = ns.db.frames[key]
+	local custom = cfg.x ~= 0 or cfg.y ~= 0 or cfg.scale ~= 1
+	if not custom and not moved[e.frame] then return end -- as the game placed it, and never touched by us
+	if waiting[key] then return end
+	waiting[key] = true
+	-- Its frame is protected: in a fight it cannot move, so this waits for the end of it.
+	ns.afterCombat(function()
+		waiting[key] = nil
+		cfg = ns.db.frames[key]
+		local tot = e.frame
+		local bx, by, bs = base(key)
+		local s = cfg.scale
+		moved[tot] = (cfg.x ~= 0 or cfg.y ~= 0 or s ~= 1) or nil
+		tot:SetScale(bs * s)
+		tot:ClearAllPoints()
+		-- x and y are in the game's own units for it: they mean the same at every size, and its top right corner stays
+		-- where it is while it grows.
+		tot:SetPoint("TOPRIGHT", e.parent, "BOTTOMRIGHT", (bx + cfg.x) / s, (by + cfg.y) / s)
+		if UnitFrames.placed then UnitFrames.placed(key) end
+	end)
+end
+
+UnitFrames.base = base
+
+-- For Edit Mode: the frame of a target's target and the frame it hangs from.
+function UnitFrames.their(key)
+	local e = entries[key] and entries[key][1]
+	if not e then return nil end
+	return e.frame, e.parent
+end
+
+-- Moves a target's target by so much of the screen (dx, dy in screen pixels: a length times its effective scale).
+function UnitFrames.nudge(key, dx, dy)
+	local e = entries[key] and entries[key][1]
+	if not e or not e.parent then return end
+	local _, _, bs = base(key)
+	local unit = (e.parent:GetEffectiveScale() or 1) * bs
+	if unit <= 0 then return end
+	local cfg = ns.db.frames[key]
+	local function clamp(v) return math.max(-300, math.min(300, math.floor(v + 0.5))) end
+	cfg.x, cfg.y = clamp(cfg.x + dx / unit), clamp(cfg.y + dy / unit)
+	ns.apply()
+	if ns.Window then ns.Window.refresh() end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Finding the frames
+
+-- The party's frames come from a pool: look again whenever the group changes.
+local function party()
+	for i = 1, 4 do
+		local m = path(PartyFrame, "MemberFrame" .. i)
+		if m then
+			Skin.dark(path(m, "Texture"), "unit")
+			Skin.dark(path(m, "VehicleTexture"), "unit")
+			local bar = register(path(m, "HealthBarContainer", "HealthBar"), path(m, "Name"), "party")
+			if not members[m] then
+				members[m] = true
+				entry("party", m, { hideName = { path(m, "Name") } })
+				-- Coming back online the game takes the grey off the bar, and our colour with it.
+				if bar and type(m.UpdateOnlineStatus) == "function" then
+					hooksecurefunc(m, "UpdateOnlineStatus", function() paint(bar, true) end)
+				end
+			end
+		end
+	end
+end
+
+local function setup()
+	-- you
+	local container = path(PlayerFrame, "PlayerFrameContainer")
+	local main = path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentMain")
+	local contextual = path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentContextual")
+	for _, tex in pairs({ path(container, "FrameTexture"), path(container, "AlternatePowerFrameTexture"), path(main, "LevelBackgroundCircle") }) do
+		plates[#plates + 1] = Skin.dark(tex, "unit")
+	end
+	Skin.dark(path(container, "VehicleFrameTexture"), "unit")
+	register(path(main, "HealthBarsContainer", "HealthBar"), PlayerName, "player")
+	local you = entry("player", PlayerFrame, {
+		hideName = { PlayerName },
+		hideLevel = { PlayerLevelText, path(main, "LevelBackgroundCircle") },
+		hideRest = { path(contextual, "PlayerRestLoop") },
+		hideHits = { path(main, "HitIndicator") },
+		hidePvp = { path(main, "PvpBackgroundIcon"), path(contextual, "PVPIcon"), PlayerPVPTimerText },
+		-- in a fight the game shows crossed swords in the same corner
+		hideCorner = { path(contextual, "PlayerPortraitCornerIcon"), path(contextual, "AttackIcon") },
+	})
+	if you then you.mask = path(container, "PlayerPortraitMask") end
+	lights("player", container, path(container, "FrameFlash"), path(main, "StatusTexture"))
+
+	for name, inside in pairs({ PlayerFrame_ToVehicleArt = true, PlayerFrame_ToPlayerArt = false }) do
+		if type(_G[name]) == "function" then
+			hooksecurefunc(name, function()
+				driving = inside
+				if ns.db then
+					decorate()
+					glowing("player")
+				end
+			end)
+		end
+	end
+
+	-- your target and focus, and theirs
+	for _, own in ipairs({ { "TargetFrame", "target", "targettarget" }, { "FocusFrame", "focus", "focustarget" } }) do
+		local f = _G[own[1]]
+		if type(f) == "table" then
+			local art = path(f, "TargetFrameContainer")
+			local content = path(f, "TargetFrameContent", "TargetFrameContentMain")
+			local extra = path(f, "TargetFrameContent", "TargetFrameContentContextual")
+			Skin.dark(path(art, "FrameTexture"), "unit")
+			Skin.dark(path(art, "BossPortraitFrameTexture"), "elite", false, true)
+			Skin.dark(path(content, "LevelBackgroundCircle"), "unit")
+			local bar = register(path(content, "HealthBarsContainer", "HealthBar"), path(content, "Name"), own[2])
+			-- Tapped by someone else, or not any more: the game tells its frame here.
+			if bar and type(f.CheckFaction) == "function" then
+				hooksecurefunc(f, "CheckFaction", function() paint(bar, true) end)
+			end
+			entry(own[2], f, {
+				hideName = { path(content, "Name") },
+				hideLevel = { path(content, "LevelText"), path(content, "LevelBackgroundCircle"), path(extra, "HighLevelTexture") },
+				hidePvp = { path(extra, "PvpBackgroundIcon"), path(extra, "PvpIcon") },
+				hideRep = { path(content, "ReputationColor") },
+			})
+			lights(own[2], art, path(art, "Flash"))
+			local tot = path(f, "totFrame")
+			if tot then
+				Skin.dark(path(tot, "FrameTexture"), "unit")
+				register(path(tot, "HealthBar"), path(tot, "Name"), own[3])
+				entry(own[3], tot, { hideName = { path(tot, "Name") } }, f)
+			end
+		end
+	end
+	for key, name in pairs(SIZED) do
+		local f = _G[name]
+		if type(f) == "table" and type(f.GetScale) == "function" then
+			native[key] = f:GetScale()
+			if type(f.UpdateSystemSettingFrameSize) == "function" then
+				hooksecurefunc(f, "UpdateSystemSettingFrameSize", function()
+					if not f.smallSize then given(key) end -- a small focus frame has one size only: the game set nothing here
+				end)
+			end
+			if HELD[key] then
+				local function numbered() return ns.db and ns.db.frames[key].byNumber end
+				-- The game puts it where Edit Mode has it (a layout is loaded): ours over that.
+				if type(f.ApplySystemAnchor) == "function" then
+					hooksecurefunc(f, "ApplySystemAnchor", function() if numbered() then resize(key) end end)
+				end
+				-- It was dragged, or moved with the arrow keys: the numbers go along, and the other one with them.
+				if type(f.OnSystemPositionChange) == "function" then
+					hooksecurefunc(f, "OnSystemPositionChange", function()
+						if not numbered() then return end
+						local away, high = here(key)
+						if away then ns.framePlace(key, away, high) end
+					end)
+				end
+				-- "Reset To Default Position": the game's own numbers.
+				if type(f.ResetToDefaultPosition) == "function" then
+					hooksecurefunc(f, "ResetToDefaultPosition", function()
+						local start = ns.DEFAULTS.frames[key]
+						if numbered() then ns.framePlace(key, start.away, start.high) end
+					end)
+				end
+			end
+		end
+	end
+	-- The game sets a focus's target again when the focus frame changes between small and large.
+	if type(FocusFrame) == "table" and type(FocusFrame.SetSmallSize) == "function" then
+		hooksecurefunc(FocusFrame, "SetSmallSize", function()
+			given("focus")
+			if not ns.db then return end
+			place("focustarget")
+			if UnitFrames.placed then UnitFrames.placed("focustarget") end -- as the game set it, it changed too
+		end)
+	end
+
+	-- your pet
+	Skin.dark(PetFrameTexture, "unit")
+	register(PetFrameHealthBar, PetName, "pet")
+	entry("pet", PetFrame, { hideName = { PetName } })
+
+	party()
+
+	if type(UnitFrameHealthBar_Update) == "function" then
+		hooksecurefunc("UnitFrameHealthBar_Update", function(bar)
+			if bars[bar] then paint(bar) end
+		end)
+	end
+	if type(UnitFramePortrait_Update) == "function" then
+		hooksecurefunc("UnitFramePortrait_Update", function(frame)
+			if owners[frame] then portrait(frame) end
+		end)
+	end
+
+	-- The game's own options "class icon for my portrait / for other players" draw every portrait again, by a way the
+	-- hook above does not see: ours over them once more, a moment later.
+	ns.on("CVAR_UPDATE", function(name)
+		if name ~= "ReplaceMyPlayerPortrait" and name ~= "ReplaceOtherPlayerPortraits" then return end
+		if not (C_Timer and C_Timer.After) then return end
+		C_Timer.After(0, function()
+			for _, list in pairs(entries) do
+				for i = 1, #list do portrait(list[i].frame) end
+			end
+		end)
+	end)
+
+	ns.on("PLAYER_TARGET_CHANGED", all)
+	ns.on("PLAYER_FOCUS_CHANGED", all)
+	ns.on("UNIT_FACTION", all)
+	ns.on("UNIT_PET", all)
+	ns.on("GROUP_ROSTER_UPDATE", function()
+		party()
+		all()
+		dress("party")
+	end)
+end
+
+UnitFrames.ornaments = ORNAMENTS -- for the pictures in the settings window
+UnitFrames.here = here
+UnitFrames.classAtlas = classAtlas
+UnitFrames.setup = setup
+UnitFrames.apply = function()
+	party()
+	all()
+	for _, key in ipairs(ns.FRAMES) do dress(key) end
+	decorate()
+	for key in pairs(SIZED) do resize(key) end
+	place("targettarget")
+	place("focustarget")
+end
+
+ns.UnitFrames = ns.module("UnitFrames", UnitFrames)

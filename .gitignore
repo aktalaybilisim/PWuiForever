@@ -1,0 +1,9 @@
+node_modules/
+.release/
+*.zip
+.claude/
+graphify-out/
+tools/gallery/src/_*
+# internal notes: agent instructions, handoffs, prompts
+AGENTS.md
+.private/
