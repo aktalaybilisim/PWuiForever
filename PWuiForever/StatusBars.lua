@@ -6,6 +6,8 @@ local ADDON, ns = ...
 -- end, and numbers that read well. All of it is art of the game's in the game's own bar, which still counts, animates and
 -- says what it is; switched off, every piece gets back what the game last gave it. Their numbers can stay shown without
 -- the mouse on them: the game's own setting for that text is not changed, we only show it after the game hid it.
+--
+-- In a battleground the experience bar can stay away (`hideXpPvp`), and the honor bar the game shows there while it is empty.
 local Skin = ns.Skin
 local path = Skin.path
 
@@ -155,11 +157,84 @@ local function fills(bar)
 	sb:HookScript("OnMinMaxChanged", light)
 end
 
+-- No experience bar in a battleground, and no honor bar with nothing in it: that one is an empty frame in the same place.
+-- What holds a bar is only made clear, never hidden: the game counts, fades and changes
+-- its bars there as always (it puts the honor bar in the place of this one and moves this one to the other), and takes one
+-- that is clear for one that faded out. In Edit Mode both are seen, to be moved.
+local away = setmetatable({}, { __mode = "k" }) -- what holds it -> true while it is clear
+local ears = setmetatable({}, { __mode = "k" }) -- the bar and its tick -> did they notice the mouse before
+
+local function deaf(f, on)
+	if type(f) ~= "table" or type(f.SetMouseMotionEnabled) ~= "function" or on == (ears[f] ~= nil) then return end
+	if on then
+		ears[f] = f:IsMouseMotionEnabled() and true or false
+		f:SetMouseMotionEnabled(false)
+	else
+		f:SetMouseMotionEnabled(ears[f])
+		ears[f] = nil
+	end
+end
+
+local function inBattleground()
+	if type(IsInInstance) ~= "function" then return false end
+	local _, kind = IsInInstance()
+	return not ns.secret(kind) and kind == "pvp"
+end
+
+local function unwanted(bar)
+	if bar.isExpBar then return true end
+	local kinds, sb = path(StatusTrackingBarInfo, "BarsEnum"), path(bar, "StatusBar")
+	if not kinds or kinds.Honor == nil or bar.barIndex ~= kinds.Honor or not sb then return false end
+	local from, v = sb:GetMinMaxValues(), sb:GetValue()
+	if ns.secret(v) or ns.secret(from) then return false end
+	return (tonumber(v) or 0) <= (tonumber(from) or 0)
+end
+
+-- `changing`: the game is about to fade in what it has just put there, so what comes back is left to that.
+local function clear(c, changing)
+	local lem, shown, none = ns.LibEditMode, false, false
+	for _, bar in pairs(path(c, "bars") or {}) do
+		if type(bar) == "table" and bar:IsShown() then
+			shown = true
+			if unwanted(bar) then none = true end
+		end
+	end
+	local editing = lem and type(lem.IsInEditMode) == "function" and lem:IsInEditMode()
+	local on = none and ns.db.hideXpPvp and not editing and inBattleground() and true or false
+	for _, bar in pairs(path(c, "bars") or {}) do
+		if type(bar) == "table" then
+			local quiet = on and unwanted(bar)
+			deaf(bar, quiet)
+			deaf(path(bar, "ExhaustionTick"), quiet)
+		end
+	end
+	if not on and not away[c] then return end
+	away[c] = on or nil
+	local fade = path(c, "FadeInAnimation")
+	for _, step in ipairs(fade and type(fade.GetAnimations) == "function" and { fade:GetAnimations() } or {}) do
+		if type(step.SetToAlpha) == "function" then step:SetToAlpha(on and 0 or 1) end
+	end
+	if on then
+		c:SetAlpha(0)
+	elseif shown and not changing then
+		c:SetAlpha(1)
+	end
+end
+
+local function battleground()
+	containers(function(c) clear(c) end)
+end
+
 local function bars()
 	containers(function(c)
 		if not looks[c] and type(c.UpdateDividers) == "function" then
 			looks[c] = {}
 			hooksecurefunc(c, "UpdateDividers", ticks)
+			if type(c.ApplyPendingBarToShow) == "function" then
+				hooksecurefunc(c, "ApplyPendingBarToShow", function(self) clear(self, true) end)
+			end
+			local fade = path(c, "FadeInAnimation")
+			if fade and type(fade.HookScript) == "function" then fade:HookScript("OnFinished", function() clear(c) end) end -- (one that was under way)
 		end
 		ticks(c)
 		local list = path(c, "bars")
@@ -178,6 +253,10 @@ local function bars()
 						end)
 					end
 					fills(bar)
+					local sb = path(bar, "StatusBar")
+					if sb and type(sb.HookScript) == "function" then -- the first honor of a battle: its bar is seen
+						sb:HookScript("OnValueChanged", function() if away[c] then clear(c) end end)
+					end
 				end
 			end
 		end
@@ -201,12 +280,18 @@ local function setup()
 	castBar(path(FocusFrame, "spellbar"))
 	containers(function(c) Skin.dark(path(c, "BarFrameTexture"), "hud") end)
 	bars()
+	local lem = ns.EditMode and ns.EditMode.ready and ns.LibEditMode
+	if lem then
+		lem:RegisterCallback("enter", battleground)
+		lem:RegisterCallback("exit", battleground)
+	end
 end
 
 ns.StatusBars = ns.module("StatusBars", {
 	setup = setup,
 	apply = function()
 		bars()
+		battleground()
 		for sb, look in pairs(looks) do
 			if look.bar then paint(sb) end
 		end

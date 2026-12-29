@@ -61,6 +61,16 @@ away. One button in the settings puts them all back.
 - **Hide what you do not need:** the name, the level, the PvP icon, the resting icon and more.
 - **Focus, pet and target of target** have settings of their own too.
 
+## Your portrait, your shape
+
+![Your portrait, your shape: joined, square, medallion, jewel and vine, and the square one at 150%](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/16_portrait.jpg)
+
+- **The portrait and the bars in one piece,** in five themes: joined, square, medallion, jewel and vine. Or the game's own
+  frame as it is.
+- **A size of its own, 50% to 200%,** and up or down as you like. The bars stay as they are.
+- **For you, your target, your focus and your party.** Your target's portrait grows with yours, unless you set the two apart.
+- **An elite or rare target keeps its dragon,** and with it a round portrait.
+
 ## Your own dragon
 
 ![Your own dragon: gold, silver, with or without wings, or dark](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/05_elite.jpg)
@@ -80,18 +90,22 @@ the two you can have nothing, a thin line or a border.
 ![Bars that say more: the spell's icon and the seconds left, and experience without ticks](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/07_bars.jpg)
 
 - **Cast bars** show the icon of the spell and the seconds left: yours, your target's and your focus's.
+- **Your target's cast bar** is right under its mana bar and in front of everything, so you see in time what to interrupt. You
+  can drag it anywhere in Edit Mode.
 - **Experience and reputation** are one smooth bar without ticks. The numbers and the percentage are always there, and the
-  darker part shows how far your rested experience goes.
+  darker part shows how far your rested experience goes. In a battleground the experience bar stays away.
 
 ## Your party, in the same shape
 
 ![Your party in the shape of your own frame: class colours, leader, role, and faded when out of range](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/15_party.jpg)
 
-- **Big frames for your party,** like your own: a portrait, a tall health bar with the name in it, incoming heals, leader,
+- **Big frames for your party,** like your own: a portrait in any of the five themes, a tall health bar with the name in it, incoming heals, leader,
   role and raid mark.
 - **Up to four debuffs** beside each member, with the coloured edge that says what kind they are.
 - **Out of range they fade.** Dead, ghost and offline are written on the bar.
-- **A background behind the party,** if you like: tick *Show Background* in Edit Mode. It grows with the party.
+- **A background behind the party,** if you like: tick *Show Background* in Edit Mode and pick one of four looks: the game's own,
+  the metal of the action bars, Forever's carved frame or a soft shadow. Each is rounded beside the portraits, rounded at the
+  end of the bars, or square, and grows with the party.
 - **You like the game's own better?** Untick one box and they are back.
 
 ## Every action bar on its own
@@ -122,8 +136,8 @@ pirate frame, or none.
 
 ![No more icon clutter: click the bag, and your addons' buttons open in one box](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/09_box.gif)
 
-The buttons of all your addons wait in one small box. A click on the bag at the minimap's edge opens and closes it. How many
-stand in a row, how large they are and where the box is, is up to you.
+The buttons of all your addons wait in one small box. A click on the bag at the minimap's edge opens it, a click
+anywhere else closes it. How many stand in a row, how large they are and where the box is, is up to you.
 
 ## Set it where you move it
 
@@ -245,6 +259,14 @@ Ayarlardaki tek bir düğme hepsini geri koyar.
 - **Gerekmeyeni gizleyin:** isim, seviye, PvP simgesi, dinlenme simgesi ve daha fazlası.
 - **Odak, pet ve hedefin hedefi** için de ayrı ayarlar var.
 
+### Portreniz istediğiniz biçimde
+
+- **Portre ve barlar tek parça,** beş temada: bütünleşik, kare, madalyon, mücevher ve sarmaşık. Ya da olduğu gibi oyunun
+  kendi çerçevesi.
+- **Kendi boyutu var, %50 ile %200 arası;** yukarı ya da aşağı da alınır. Barlar olduğu gibi kalır.
+- **Siz, hedefiniz, odağınız ve grubunuz için.** Hedefinizin portresi, ikisini ayırmadıkça sizinkiyle birlikte büyür.
+- **Elit ya da nadir hedef ejderhasını korur,** onunla birlikte portresi de yuvarlak olur.
+
 ### Kendi ejderhanız
 
 Elitlerin ejderhası kendi portrenizin etrafında: altın ya da gümüş, kanatlı ya da kanatsız. Bütün çerçevenin metali de ona
@@ -258,16 +280,20 @@ arasında hiçbir şey, ince bir çizgi ya da kenarlık olabilir.
 ### Daha çok şey söyleyen barlar
 
 - **Büyü barları** yapılan büyünün simgesini ve kalan saniyeyi gösterir: sizinki, hedefinizinki ve odağınızınki.
+- **Hedefinizin büyü barı** mana barının hemen altında ve her şeyin önündedir; neyi kesmeniz gerektiğini zamanında görürsünüz.
+  Düzenleme Modu'nda istediğiniz yere sürüklenir.
 - **Deneyim ve itibar** çentiksiz, düz bir bardır. Sayılar ve yüzde hep görünür; koyu kısım dinlenme deneyiminizin nereye
-  kadar gittiğini gösterir.
+  kadar gittiğini gösterir. Savaş alanında deneyim barı görünmez.
 
 ### Grubunuz da aynı biçimde
 
-- **Grubunuz için büyük çerçeveler,** kendi çerçeveniz gibi: portre, içinde isim olan yüksek can barı, gelen iyileştirme,
+- **Grubunuz için büyük çerçeveler,** kendi çerçeveniz gibi: beş temadan birinde portre, içinde isim olan yüksek can barı, gelen iyileştirme,
   lider, rol ve baskın işareti.
 - **Her üyenin yanında en çok dört debuff,** türünü söyleyen renkli kenarıyla.
 - **Menzil dışında soluklaşırlar.** Ölü, hayalet ve çevrimdışı barın üstünde yazar.
-- **İsterseniz grubun arkasında zemin:** Düzenleme Modu'nda *Show Background* kutusunu işaretleyin, grupla birlikte uzar.
+- **İsterseniz grubun arkasında zemin:** Düzenleme Modu'nda *Show Background* kutusunu işaretleyin ve dört görünümden birini
+  seçin: oyunun kendisi, aksiyon barlarının metali, Forever'ın oymalı çerçevesi ya da yumuşak bir gölge. Her biri
+  portrelerin yanında yuvarlak, barların ucunda yuvarlak ya da köşeli olur. Grupla birlikte uzar.
 - **Oyununkini mi beğeniyorsunuz?** Bir kutunun işaretini kaldırın, geri gelir.
 
 ### Her aksiyon barı kendi başına
@@ -290,8 +316,8 @@ Bildiğiniz gibi yuvarlak, ya da köşeleri de görmeniz için kare. Kare olanı
 
 ### Simge kalabalığı bitti
 
-Bütün addon'larınızın düğmeleri küçük bir kutuda bekler. Minimap'in kenarındaki çantaya tıklayınca açılır, bir daha
-tıklayınca kapanır. Bir sırada kaç tane duracağı, boyutları ve kutunun yeri size kalmış.
+Bütün addon'larınızın düğmeleri küçük bir kutuda bekler. Minimap'in kenarındaki çantaya tıklayınca açılır, başka bir
+yere tıklayınca kapanır. Bir sırada kaç tane duracağı, boyutları ve kutunun yeri size kalmış.
 
 ### Taşıdığınız yerde ayarlayın
 

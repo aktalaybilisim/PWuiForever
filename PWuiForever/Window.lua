@@ -6,7 +6,7 @@ local ADDON, ns = ...
 --   Theme     the theme, how bright it is, where it applies
 --   Skins     ready looks, the buttons' frame, the ends of the main bar
 --   Bars      one action bar, or all of them at once (ns.BAR_OPTIONS), and what holds for every bar
---   Frames    one unit frame, or all of them at once (ns.FRAME_OPTIONS), in five parts (ns.FRAME_PARTS)
+--   Frames    one unit frame, or all of them at once (ns.FRAME_OPTIONS), in six parts (ns.FRAME_PARTS)
 --   Minimap   its shape, the box of its icons (ns.MAP_OPTIONS), our own button there
 --   General   buffs, experience, windows, language
 -- The lines are data: ns.SETTINGS and the lists of options in Data.lua; what stands where is worked out here (flow).
@@ -174,6 +174,23 @@ function PICTURES.elite(tile, value)
 	end
 end
 
+-- Your unit frame in one of the shapes of its portrait, small, made of the pieces it has on the screen.
+function PICTURES.shape(tile, value)
+	if value[1] == "game" then return PICTURES.elite(tile, value) end
+	if not ns.Portrait then return nil end
+	local k, x, y = 0.4, 122, 5
+	local small = ns.Portrait.new(tile, tile, "BORDER", 1, { k = k, x = x, y = y })
+	for _, t in ipairs(small.metal) do Skin.dark(t, "unit", true) end
+	for _, bar in ipairs({ { "Health", 40, 20 }, { "Mana", 61, 10 } }) do
+		local t = tile:CreateTexture(nil, "BORDER", nil, 2)
+		t:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-" .. bar[1])
+		t:SetSize(124 * k, bar[3] * k)
+		t:SetPoint("TOPLEFT", tile, "TOP", (85 - x) * k, (y - bar[2]) * k)
+	end
+	small.lay(ns.Portrait.measure("player", value[1], 1, 0, 0), "UI-HUD-UnitFrame-Player-PortraitOn", "UI-HUD-UnitFrame-Player-PortraitOn")
+	if SetPortraitTexture then pcall(SetPortraitTexture, small.face, "player", true) end
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- The lines. Each is a table with
 --   wide      it takes a whole row (and is `high`), else one of the two columns
@@ -318,18 +335,21 @@ local TOOLTIP = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFil
 local ACROSS = math.floor((PAGE_W + TILE_GAP) / (TILE_W + TILE_GAP))
 
 local function tiles(p, row)
-	local rows = math.ceil(#row.values / ACROSS)
+	-- one more than there is room for: a little narrower, all in one line
+	local across = #row.values == ACROSS + 1 and #row.values or ACROSS
+	local wide = math.min(TILE_W, math.floor((PAGE_W + TILE_GAP) / across) - TILE_GAP)
+	local rows = math.ceil(#row.values / across)
 	local line, list = { wide = true, high = rows * (TILE_H + TILE_GAP) }, {}
 	for i, v in ipairs(row.values) do
 		local b = CreateFrame("Button", nil, p, "BackdropTemplate")
-		b:SetSize(TILE_W, TILE_H)
+		b:SetSize(wide, TILE_H)
 		b:SetBackdrop(TOOLTIP)
 		local light = b:CreateTexture(nil, "HIGHLIGHT")
 		light:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
 		light:SetBlendMode("ADD")
 		light:SetAllPoints(b)
 		light:SetAlpha(0.5)
-		local word = oneLine(text(b, "GameFontHighlightSmall", nil, "CENTER", TILE_W - 6))
+		local word = oneLine(text(b, "GameFontHighlightSmall", nil, "CENTER", wide - 6))
 		word:SetPoint("BOTTOM", b, "BOTTOM", 0, 5)
 		word:SetText(L(v[2]))
 		b:SetScript("OnClick", function() change(row, v[1]) end)
@@ -340,7 +360,7 @@ local function tiles(p, row)
 	end
 	function line.place(x, y)
 		for i, t in ipairs(list) do
-			at(t.b, p, x + (i - 1) % ACROSS * (TILE_W + TILE_GAP), y - math.floor((i - 1) / ACROSS) * (TILE_H + TILE_GAP))
+			at(t.b, p, x + (i - 1) % across * (wide + TILE_GAP), y - math.floor((i - 1) / across) * (TILE_H + TILE_GAP))
 		end
 	end
 	function line.show(on)
@@ -829,7 +849,7 @@ function Window.pick(key)
 	picked(pages.frames)
 end
 
--- Turns the Frames page to one of the parts of a frame's settings: "look", "bars", "cast" or "hide".
+-- Turns the Frames page to one of the parts of a frame's settings: "look", "face", "bars", "combat", "cast" or "hide".
 function Window.part(name)
 	if not partOffered(name) then return end
 	part = name

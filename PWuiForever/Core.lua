@@ -124,10 +124,11 @@ function ns.frameGet(key, name)
 end
 
 -- You and your target are a pair. These are one for the two always: with numbers for their places they stand on one line.
--- While `together` is on their size, their mana bar's, what is over it and their distance from the middle are one too.
+-- While `together` is on their size, their portrait's and its shape, their mana bar's, what is over it and their distance
+-- from the middle are one too.
 local TWIN = { player = "target", target = "player" }
 local BOTH = { together = true, byNumber = true, high = true }
-local AS_PAIR = { size = true, manaTall = true, between = true, away = true }
+local AS_PAIR = { size = true, shape = true, faceSize = true, faceHigh = true, manaTall = true, between = true, away = true }
 
 function ns.frameSet(key, name, value)
 	if key == "all" then
@@ -350,6 +351,15 @@ ns.on("PLAYER_LOGIN", function()
 	end
 	db.barGround, db.groundAlpha = nil, nil -- one setting for all bars, before each had its own
 	copyDefaults(db, ns.DEFAULTS)
+	for _, o in ipairs(ns.FRAME_OPTIONS) do -- (a choice this version does not have: what was a box before, or a look that is gone)
+		if o.kind == "choice" then
+			local there = {}
+			for _, v in ipairs(o.values) do there[v[1]] = true end
+			for key in pairs(o.on) do
+				if not there[db.frames[key][o.name]] then db.frames[key][o.name] = ns.DEFAULTS.frames[key][o.name] end
+			end
+		end
+	end
 	local known = false
 	for _, t in ipairs(ns.THEMES) do known = known or t == db.theme end
 	if not known then db.theme = ns.DEFAULTS.theme end

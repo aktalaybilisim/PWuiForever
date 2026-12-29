@@ -239,7 +239,7 @@ end
 -- The stone is on a frame of our own that only stands where the bar stands. Nothing is added to the bar itself: the game
 -- lays its children out in a fight too, and must not meet anything of ours there.
 
-local grounds = {} -- bar -> { back = frame, rock, edge = textures }
+local grounds = {} -- bar -> { back = frame, rock = textures, edge = texture }
 local spaced = {}  -- bar -> true while its boxes stand as the player wants them
 local later = {}   -- bar -> true: its boxes wait for the end of the fight
 local lay
@@ -266,7 +266,7 @@ local function stone(bar, cfg, list)
 	local first = type(list) == "table" and path(list[1], "container")
 	local k = first and type(first.GetScale) == "function" and first:GetScale() or 1
 	if type(k) ~= "number" or ns.secret(k) or k <= 0 then k = 1 end
-	g.rock:SetScale(k)
+	for i = 1, #g.rock do g.rock[i]:SetScale(k) end
 	g.edge:SetScale(k)
 	-- The main bar has this frame itself unless its art is hidden in Edit Mode.
 	local own = path(bar, "BorderArt")

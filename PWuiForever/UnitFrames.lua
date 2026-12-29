@@ -7,6 +7,7 @@ local ADDON, ns = ...
 --   portrait   the icon of a player's class in place of the face
 --   glow       what the game lights up in a fight goes round the whole frame
 --   fight      crossed swords beside the frame of a player who is in combat
+--   shape      the portrait and the bars as one piece, the portrait as big as the player wants it: Portrait.lua
 --   ornament   your frame is an elite's, a boss's or a rare one's: the game's dragon, and all of the frame in its metal
 --   opacity    how solid the whole frame is
 --   size       of you, your target and focus, on top of the one in Edit Mode; you and your target as a pair
@@ -30,6 +31,11 @@ local owners = setmetatable({}, { __mode = "k" })  -- a frame of the game's -> w
 local dimmed = setmetatable({}, { __mode = "k" })  -- frame -> true while we made it less solid
 local icons = setmetatable({}, { __mode = "k" })   -- frame -> true while its portrait is a class icon of ours
 local moved = setmetatable({}, { __mode = "k" })   -- a target's target -> true while it is not where the game put it
+-- What Portrait.lua says or does, where it is there: a new file of an addon is not loaded before the game is started anew.
+function UnitFrames.face(what, ...)
+	if ns.Portrait then return ns.Portrait[what](...) end
+end
+
 local entries = {}                                 -- key -> { { frame =, parent =, parts = { option -> { regions } } }, ... }
 local waiting = {}                                 -- key -> true: its place is set when the fight ends
 
@@ -212,21 +218,23 @@ local function decorate()
 		if ornament then ornament:Hide() end
 		return
 	end
-	local container = path(PlayerFrame, "PlayerFrameContainer")
-	if not container or type(container.CreateTexture) ~= "function" then return end
+	local main = path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentMain")
+	if not main or type(main.CreateTexture) ~= "function" then return end
 	if not ornament then
-		ornament = container:CreateTexture(nil, "ARTWORK", nil, 2) -- the layer the target's is in
+		ornament = main:CreateTexture(nil, "ARTWORK", nil, 6) -- over the bars and the portrait, under the level
 		Skin.dark(ornament, "unit", true, true)
 	end
 	Skin.metal(ornament, nil, keep)
 	ornament:SetTexCoord(1, 0, 0, 1) -- mirrored: the coordinates before the atlas, as the game's own nine-slices do it
 	ornament:SetAtlas(want[1], true)
 	ornament:ClearAllPoints()
-	ornament:SetPoint("TOPLEFT", container, "TOPLEFT", -want[2] - 1, want[3] - 1)
+	ornament:SetPoint("TOPLEFT", main, "TOPLEFT", -want[2] - 1, want[3] - 1)
+	local info = C_Texture.GetAtlasInfo(want[1]) or {}
+	UnitFrames.face("dragon", "player", ornament, -want[2] - 1, 1 - want[3], info.width or 100, info.height or 100)
 	ornament:SetShown(not driving)
 end
 
--- One more piece of your frame's metal (its foot: HealthBar.lua).
+-- One more piece of your frame's metal (its foot: HealthBar.lua, its box and its ring: Portrait.lua).
 function UnitFrames.plate(tex)
 	plates[#plates + 1] = Skin.dark(tex, "unit")
 	decorate()
@@ -248,6 +256,13 @@ local SEAM = 60
 local CUT = { { 101, 236.7 }, { -5.7, 86 }, { 196, 236.7, 60.3 } }       -- your bars, your portrait, the corner
 local CUT_THEIRS = { { -5.4, 130.5 }, { 145, 234.4 }, { -5.4, 38, 130.5 } }
 
+-- Round a portrait of another shape (Portrait.lua) it is laid in parts of the same picture: the left half of a target's bars
+-- cut in corners and edges, for a box as wide and high as wanted, and for a ring the right half, once more mirrored.
+-- In the units of the game's frame: a corner from the left edge to FAR, what is stretched between two of them, the edges of
+-- the bars, and the middle and the outer edge of the ring.
+local FAR, HALF, TOP, FOOT, BARS_LEFT, BARS_TOP, BARS_FOOT = 40, 47.5, -4.2, 103.3, 21, 23.5, 71.5
+local MIDDLE_X, MIDDLE_Y, RADIUS = 178.6, 49.6, 32.8
+
 local function pulse(tex, on)
 	if on and not tex.beat then
 		tex.beat = tex:CreateAnimationGroup()
@@ -267,6 +282,7 @@ function UnitFrames.glow(parent, mirrored, x, y)
 	if type(parent) ~= "table" or type(parent.CreateTexture) ~= "function" or not Skin.atlas(GLOW) then return nil end
 	local at = mirrored and AROUND_MINE or AROUND
 	local parts, down, shown, beating, alpha, colour = {}, 0, false, false, 1, nil
+	local round, fitted = {}, 0 -- the parts round a portrait of another shape, and how many of them are used now
 	x, y = x or 0, y or 0
 	local function part(i)
 		if not parts[i] then
@@ -283,7 +299,18 @@ function UnitFrames.glow(parent, mirrored, x, y)
 
 	local glow = { parts = parts }
 	local function each(fn)
-		for i = 1, #parts do fn(parts[i], (i == 1) == (down == 0)) end
+		for i = 1, #parts do fn(parts[i], fitted == 0 and (i == 1) == (down == 0)) end
+		for i = 1, #round do fn(round[i], i <= fitted) end
+	end
+	-- After its parts are other ones: they look as the ones before did.
+	local function again()
+		if colour then glow:SetVertexColor(unpack(colour, 1, 3)) end
+		glow:SetAlpha(alpha)
+		glow:SetShown(shown)
+		if beating then -- all of them from the start, or they would not beat as one
+			each(function(tex) pulse(tex, false) end)
+			each(function(tex) pulse(tex, true) end)
+		end
 	end
 	function glow:SetVertexColor(...)
 		colour = { ... }
@@ -325,25 +352,63 @@ function UnitFrames.glow(parent, mirrored, x, y)
 			piece(5, bars[1], bars[2], SEAM - 1, SEAM, bars[1], SEAM, by)
 			piece(6, corner[1], corner[2], SEAM, foot, corner[3], SEAM + by, foot - SEAM, true)
 		end
-		if colour then self:SetVertexColor(unpack(colour, 1, 3)) end
-		self:SetAlpha(alpha)
-		self:SetShown(shown)
-		if beating then -- all of them from the start, or they would not beat as one
-			each(function(tex) pulse(tex, false) end)
-			each(function(tex) pulse(tex, true) end)
-		end
+		again()
 	end
+	-- Round the bars and a portrait as Portrait.measure has them; nil: round the game's picture.
+	function glow:Fit(m)
+		fitted = 0
+		-- from x1, y1 to x2, y2 of the game's picture of a target; where to, how wide and high
+		local function piece(x1, x2, y1, y2, to, top, wide, tall)
+			if wide < 0.05 or tall < 0.05 then return end -- (nothing between two corners)
+			fitted = fitted + 1
+			local tex = round[fitted]
+			if not tex then
+				tex = parent:CreateTexture(nil, "BACKGROUND", nil, -8)
+				tex:Hide()
+				round[fitted] = tex
+			end
+			Skin.slice(tex, GLOW, (x1 - AROUND[1]) / AROUND[3], (x2 - AROUND[1]) / AROUND[3], (y1 - AROUND[2]) / AROUND[4], (y2 - AROUND[2]) / AROUND[4])
+			tex:SetSize(wide, tall)
+			tex:SetPoint("TOPLEFT", parent, "TOPLEFT", to - x, y - top)
+		end
+		local function box(x1, x2, y1, y2)
+			local left, k = AROUND[1], math.min(1, (y2 - y1) / (BARS_FOOT - BARS_TOP)) -- (a small one: its corners too)
+			local wide, head, foot = (FAR - left) * k, (HALF - TOP) * k, (FOOT - HALF) * k
+			x1, x2, y1, y2 = x1 - (BARS_LEFT - left) * k, x2 + (BARS_LEFT - left) * k, y1 - (BARS_TOP - TOP) * k, y2 + (FOOT - BARS_FOOT) * k
+			for _, row in ipairs({ { TOP, HALF, y1, head }, { HALF, HALF + 1, y1 + head, y2 - y1 - head - foot }, { HALF, FOOT, y2 - foot, foot } }) do
+				piece(left, FAR, row[1], row[2], x1, row[3], wide, row[4])
+				piece(FAR, left, row[1], row[2], x2 - wide, row[3], wide, row[4])
+				if row[1] ~= HALF or row[2] == FOOT then piece(60, 120, row[1], row[2], x1 + wide, row[3], x2 - x1 - 2 * wide, row[4]) end
+			end
+		end
+		if m then
+			box(m.side.x1, m.side.x2, m.side.top, m.side.foot + m.down)
+			if m.shape.square then
+				box(m.x - m.r, m.x + m.r, m.y - m.r, m.y + m.r)
+			else
+				local right, k = AROUND[1] + AROUND[3], m.r / RADIUS
+				local wide, top, tall = (right - MIDDLE_X) * k, m.y - (MIDDLE_Y - TOP) * k, (FOOT - TOP) * k
+				piece(MIDDLE_X, right, TOP, FOOT, m.x, top, wide, tall)
+				piece(right, MIDDLE_X, TOP, FOOT, m.x - wide, top, wide, tall)
+			end
+		end
+		again()
+	end
+	function glow:Fitted() return fitted > 0 end
 	return glow
 end
 
 function UnitFrames.lower(key, down)
 	local g = glows[key]
 	if g and g.tex then g.tex:Lower(down) end
+	UnitFrames.face("lower", key, down)
 end
 
--- Does ours take the place of the game's now? A vehicle and a small creature have frames of another shape.
+-- Does ours take the place of the game's now? A vehicle and a small creature have frames of another shape. Round a portrait
+-- of ours it always does: the game's is drawn for its own.
 local function around(key)
 	local g = glows[key]
+	if g.tex and g.tex:Fitted() then return true end
 	if not g.tex or not ns.db.frames[key].outerGlow then return false end
 	if key == "player" then return not driving end
 	local art = g.from[1]:GetAtlas()
@@ -425,8 +490,30 @@ local function arm(key, parent)
 	swords[key] = tex
 end
 
+-- The pieces the player does not want to see, and those a portrait of another shape has no use for.
+local function pieces(key)
+	local list, cfg = entries[key], ns.db.frames[key]
+	for i = 1, list and #list or 0 do
+		for option, regions in pairs(list[i].parts) do
+			-- (a name that stands in the health bar has no strip behind it)
+			local gone = cfg[option] or (option == "hideRep" and ns.HealthBar.has(key))
+			for j = 1, #regions do Skin.fade(regions[j], gone or UnitFrames.face("hides", key, regions[j])) end
+		end
+	end
+end
+
+-- The portrait is another one, m (Portrait.measure), or the game's own again.
+function UnitFrames.fit(key, m)
+	pieces(key)
+	local g = glows[key]
+	if not g or not g.tex then return end
+	g.tex:Fit(m)
+	glowing(key)
+end
+
 local function dress(key)
 	glowing(key)
+	pieces(key)
 	if swords[key] then
 		local size = SWORDS_SIZE * ns.db.frames[key].fightSize
 		swords[key]:SetSize(size, size)
@@ -437,11 +524,6 @@ local function dress(key)
 	local cfg = ns.db.frames[key]
 	for i = 1, #list do
 		local e = list[i]
-		for option, regions in pairs(e.parts) do
-			-- (a name that stands in the health bar has no strip behind it)
-			local gone = cfg[option] or (option == "hideRep" and ns.HealthBar.has(key))
-			for j = 1, #regions do Skin.fade(regions[j], gone) end
-		end
 		local frame = e.frame
 		-- opacity: only frames the player made less solid are touched, and given back at 100%
 		local a = cfg.alpha
@@ -811,6 +893,7 @@ local function setup()
 end
 
 UnitFrames.ornaments = ORNAMENTS -- for the pictures in the settings window
+UnitFrames.decorate = decorate
 UnitFrames.here = here
 UnitFrames.classAtlas = classAtlas
 UnitFrames.setup = setup

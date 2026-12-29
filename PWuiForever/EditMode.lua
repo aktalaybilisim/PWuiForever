@@ -5,13 +5,14 @@ local ADDON, ns = ...
 --   You, your target, focus, pet and party are the game's own boxes there. A click on one opens the game's window for it
 --   (place, size), and under it ours with that frame's settings (LibEditMode's AddSystemSettings).
 --   A target's target has no box in the game's Edit Mode, and is not even shown there. It gets one of ours: a stand-in
---   over the spot where the real one comes, to drag and to click. The real frame follows it.
+--   over the spot where the real one comes, to drag and to click. The real frame follows it. The cast bars of your target
+--   and your focus have one too.
 -- Nothing here is needed for the settings to work: without Edit Mode or the library the window's "Frames" page has them all.
 local EditMode = {}
 ns.EditMode = EditMode
 
 local lem
-local ghosts = {}   -- key -> the stand-in of a target's target
+local ghosts = {}   -- key -> the stand-in of a target's target; key .. "cast" -> of a cast bar
 local open = {}     -- key -> the part unfolded in that frame's window ("": none)
 
 local function label(pair)
@@ -228,30 +229,37 @@ function EditMode.kept(name, changed)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- The stand-in of a target's target
+-- The stand-in of a target's target, or of a cast bar
 
--- Over the real one, as big as it is. Its "default place" for the library's Reset Position is where the game puts the
--- real one: worked out from where it is now and how far the player moved it.
+-- What it stands in for: tot, the real one; parent: the frame that hangs from; low: how far it reaches below the real one;
+-- at(): how far the player moved that; step(): how big one step of that is on the screen; nudge(dx, dy): moves it.
+-- Over the real one, as big as it is. It never hangs from that: in a battleground the game hides where a target's pieces are,
+-- and all that hangs from them is hidden with them. The library asks each of its boxes, shown or not, and an answer that is
+-- hidden is an error there. Gives false where the place cannot be known.
+-- Its "default place" for the library's Reset Position is where the game puts the real one: worked out from where it is now
+-- and how far the player moved it.
 local function sync(key)
 	local g = ghosts[key]
-	if not g then return end
+	if not g then return false end
 	local tot, parent = g.tot, g.parent
 	local ts, us = tot:GetEffectiveScale(), UIParent:GetEffectiveScale()
-	if not ts or not us or ts <= 0 or us <= 0 then return end
-	g:SetScale(ts / us)
-	g:SetSize(tot:GetWidth(), tot:GetHeight())
-	g:ClearAllPoints()
-	g:SetPoint("CENTER", tot, "CENTER", 0, 0)
+	if ns.secret(ts) or not ts or not us or ts <= 0 or us <= 0 then return false end
 	local cx, cy = tot:GetCenter()
-	local ps = parent:GetEffectiveScale()
-	if cx and ps then
-		local cfg = ns.db.frames[key]
-		local _, _, bs = ns.UnitFrames.base(key)
-		local unit = ps * bs / ts -- one step of x or y, in the stand-in's own units
+	local wide, high = tot:GetWidth(), tot:GetHeight()
+	if ns.secret(cx) or ns.secret(cy) or ns.secret(wide) or ns.secret(high) then return false end
+	if not cx then return true end -- (not laid out yet: in a moment, see OnUpdate below)
+	g:SetScale(ts / us)
+	g:SetSize(wide, high + g.low)
+	g:ClearAllPoints()
+	g:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx, cy - g.low / 2)
+	if parent:GetEffectiveScale() then
+		local x, y = g.at()
+		local unit = g.step() / ts -- one step of x or y, in the stand-in's own units
 		g.home.point = "BOTTOMLEFT"
-		g.home.x = cx - cfg.x * unit - tot:GetWidth() / 2
-		g.home.y = cy - cfg.y * unit - tot:GetHeight() / 2
+		g.home.x = cx - x * unit - wide / 2
+		g.home.y = cy - y * unit - high / 2 - g.low
 	end
+	return true
 end
 
 -- The stand-in was dropped somewhere (a drag, the arrow keys, typed numbers, Reset Position): the real one goes there.
@@ -260,10 +268,11 @@ local function dropped(key)
 	if not g then return end
 	local gx, gy = g:GetCenter()
 	local tx, ty = g.tot:GetCenter()
+	if ns.secret(tx) or ns.secret(ty) then return end
 	if gx and tx then
 		local gs, ts = g:GetEffectiveScale(), g.tot:GetEffectiveScale()
-		local dx, dy = gx * gs - tx * ts, gy * gs - ty * ts
-		if math.abs(dx) >= 0.5 or math.abs(dy) >= 0.5 then ns.UnitFrames.nudge(key, dx, dy) end
+		local dx, dy = gx * gs - tx * ts, gy * gs - (ty - g.low / 2) * ts
+		if math.abs(dx) >= 0.5 or math.abs(dy) >= 0.5 then g.nudge(dx, dy) end
 	end
 	-- Back over the real one: it may not have gone all the way (the edges of the sliders), or not yet (a fight).
 	sync(key)
@@ -273,36 +282,24 @@ local function shown(key)
 	local g = ghosts[key]
 	if not g then return end
 	local on = lem:IsInEditMode() and g.parent:IsShown() and true or false
-	if on then sync(key) end
-	g:SetShown(on)
+	g:SetShown(on and sync(key))
 end
 
-local function ghost(key)
-	local tot, parent = ns.UnitFrames.their(key)
-	if not tot or not parent then return end
-	local name = label(ns.FRAME_NAMES[key])
-	local g = CreateFrame("Frame", key == "targettarget" and "PWuiForeverTargetTargetBox" or "PWuiForeverFocusTargetBox", UIParent)
-	g.tot, g.parent, g.home = tot, parent, { point = "CENTER", x = 0, y = 0 }
+local function stand(key, frame, name, tot, parent, low, draw, list, under)
+	local g = CreateFrame("Frame", frame, UIParent)
+	g.tot, g.parent, g.low, g.home = tot, parent, low, { point = "CENTER", x = 0, y = 0 }
 	g:SetSize(120, 49)
-	g:SetPoint("CENTER", tot, "CENTER", 0, 0)
+	g:SetPoint("CENTER")
 	g:SetFrameStrata("MEDIUM")
 	g:SetClampedToScreen(true)
 	if g.SetDontSavePosition then g:SetDontSavePosition(true) end
 	g:Hide()
-	-- What comes here: the game's own picture of this frame, in the player's theme.
-	local art = g:CreateTexture(nil, "ARTWORK")
-	if ns.Skin.atlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn") then
-		art:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn")
-	else
-		art:SetColorTexture(0, 0, 0, 0.5)
-	end
-	art:SetAllPoints()
-	ns.Skin.dark(art, "unit")
+	draw(g)
 	ghosts[key] = g
 
 	lem:AddFrame(g, function() dropped(key) end, g.home, "PWui · " .. name)
-	lem:AddFrameSettings(g, settings(key))
-	if lem.AddFrameSettingsButtons then lem:AddFrameSettingsButtons(g, buttons(key)) end
+	lem:AddFrameSettings(g, list)
+	if lem.AddFrameSettingsButtons then lem:AddFrameSettingsButtons(g, under) end
 	if ns.Snap then pcall(ns.Snap.attach, lem, g) end -- the magnets; the box works without them
 
 	-- The frame it hangs from comes and goes in Edit Mode with the game's own "Target" and "Focus" boxes.
@@ -321,20 +318,97 @@ local function ghost(key)
 			pcall(sync, key)
 		end
 	end)
+	return g
+end
+
+local function ghost(key)
+	local tot, parent = ns.UnitFrames.their(key)
+	if not tot or not parent then return end
+	-- What comes here: the game's own picture of this frame, in the player's theme.
+	local function draw(g)
+		local art = g:CreateTexture(nil, "ARTWORK")
+		if ns.Skin.atlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn") then
+			art:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn")
+		else
+			art:SetColorTexture(0, 0, 0, 0.5)
+		end
+		art:SetAllPoints()
+		ns.Skin.dark(art, "unit")
+	end
+	local g = stand(key, key == "targettarget" and "PWuiForeverTargetTargetBox" or "PWuiForeverFocusTargetBox", label(ns.FRAME_NAMES[key]),
+		tot, parent, 0, draw, settings(key), buttons(key))
+	function g.at() return ns.db.frames[key].x, ns.db.frames[key].y end
+	function g.step()
+		local _, _, bs = ns.UnitFrames.base(key)
+		return parent:GetEffectiveScale() * bs
+	end
+	function g.nudge(dx, dy) ns.UnitFrames.nudge(key, dx, dy) end
 end
 
 -- ---------------------------------------------------------------------------------------------
 
 local SYSTEMS = { player = "Player", target = "Target", focus = "Focus", pet = "Pet", party = "Party" }
 
--- Your cast bar is a box of its own there, so what it can be told shows with it; a target's hangs under its frame.
+-- A cast bar is a box of its own there, so what it can be told shows with it and not with its frame.
 local function ofCastBar(o) return o.cast == true end
 local function ofFrame(o) return not o.cast end
+
+local function castButton(key)
+	return { {
+		text = label({ "PWui: büyü barı ayarları", "PWui: cast bar settings" }),
+		click = function()
+			if not ns.Window then return end
+			ns.Window.show("frames", key)
+			ns.Window.part("cast")
+		end,
+	} }
+end
+
+-- The cast bar of your target or your focus (CastBar.lua asks for it): an empty one of the game's, with the strip of the
+-- spell's name.
+function EditMode.castBox(key, bar, parent)
+	if not EditMode.ready then return end
+	local low, name = ns.CastBar.STRIP, label(ns.FRAME_NAMES[key]) .. ": " .. label({ "büyü barı", "cast bar" })
+	local function draw(g)
+		local function piece(layer, atlas, foot)
+			if not ns.Skin.atlas(atlas) then return end
+			local t = g:CreateTexture(nil, layer)
+			t:SetAtlas(atlas)
+			t:SetPoint("TOPLEFT")
+			t:SetPoint("BOTTOMRIGHT", 0, foot)
+			return ns.Skin.dark(t, "hud")
+		end
+		piece("BACKGROUND", "ui-castingbar-textbox", 0)
+		piece("BORDER", "ui-castingbar-background", low)
+		local text = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		text:SetPoint("BOTTOM", 0, 1)
+		text:SetText(name)
+	end
+	local g = stand(key .. "cast", key == "target" and "PWuiForeverTargetCastBox" or "PWuiForeverFocusCastBox", name,
+		bar, parent, low, draw, settings(key, nil, nil, nil, nil, ofCastBar), castButton(key))
+	function g.at() return ns.db.frames[key].castX, ns.db.frames[key].castY end
+	function g.step() return bar:GetEffectiveScale() end
+	function g.nudge(dx, dy) ns.CastBar.nudge(key, dx, dy) end
+end
+
+-- The library draws all of its boxes in one go, and only then tells us that Edit Mode is open. An error at one, where the game
+-- hides if a box's name is cut off, would end that: the others and all of ours would stay away. So a box whose name cannot be
+-- fitted has it in the size it is in.
+local function steady(_, frame)
+	local box = lem.frameSelections[frame]
+	local fit = box and box.UpdateLabelVisibility
+	if type(fit) ~= "function" then return end
+	box.UpdateLabelVisibility = function(self)
+		if not pcall(fit, self) then self.Label:SetShown(self:ShouldShowLabelText()) end
+	end
+end
 
 local function setup()
 	lem = ns.LibEditMode
 	if type(lem) ~= "table" or type(lem.AddSystemSettings) ~= "function" or type(lem.AddFrame) ~= "function" then return end
 	if type(EditModeManagerFrame) ~= "table" or not (Enum and Enum.EditModeSystem and Enum.EditModeUnitFrameSystemIndices) then return end
+
+	hooksecurefunc(lem, "AddFrame", steady)
 
 	-- Each one on its own: a frame the library cannot take does not cost the others theirs.
 	local failed
@@ -349,7 +423,7 @@ local function setup()
 		local index = SYSTEMS[key] and indices[SYSTEMS[key]]
 		if system and index then
 			try(function()
-				lem:AddSystemSettings(system, settings(key, nil, nil, nil, nil, key == "player" and ofFrame or nil), index)
+				lem:AddSystemSettings(system, settings(key, nil, nil, nil, nil, ofFrame), index)
 				if lem.AddSystemSettingsButtons then lem:AddSystemSettingsButtons(system, buttons(key), index) end
 			end)
 		end
@@ -358,14 +432,7 @@ local function setup()
 		try(function()
 			lem:AddSystemSettings(Enum.EditModeSystem.CastBar, settings("player", nil, nil, nil, nil, ofCastBar))
 			if lem.AddSystemSettingsButtons then
-				lem:AddSystemSettingsButtons(Enum.EditModeSystem.CastBar, { {
-					text = label({ "PWui: büyü barı ayarları", "PWui: cast bar settings" }),
-					click = function()
-						if not ns.Window then return end
-						ns.Window.show("frames", "player")
-						ns.Window.part("cast")
-					end,
-				} })
+				lem:AddSystemSettingsButtons(Enum.EditModeSystem.CastBar, castButton("player"))
 			end
 		end)
 	end

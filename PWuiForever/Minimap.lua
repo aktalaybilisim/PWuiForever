@@ -9,8 +9,8 @@ local ADDON, ns = ...
 --
 -- The box: a button of an addon is lent to it, not copied: it stays that addon's button, with its clicks and its tooltip,
 -- and one its addon hides is not in the box either. Everything it had (its place, its drag) is kept and given back when
--- the box is turned off. A button at the minimap's edge opens and closes it; it hangs from that button until it is dragged
--- somewhere else in Edit Mode.
+-- the box is turned off. A button at the minimap's edge opens and closes it, and a click anywhere else or Esc closes it too
+-- unless the player wants it to stay (`mapBoxAway`). It hangs from that button until it is dragged somewhere else in Edit Mode.
 local Skin = ns.Skin
 local path = Skin.path
 
@@ -374,6 +374,18 @@ function put(f)
 	putting = false
 end
 
+-- Esc closes what the game has in this list. In Edit Mode, or when the box is to stay open, it is not in there.
+local function escapes(on)
+	if type(UISpecialFrames) ~= "table" then return end
+	for i = #UISpecialFrames, 1, -1 do
+		if UISpecialFrames[i] == "PWuiForeverMinimapBox" then
+			if on then return end
+			table.remove(UISpecialFrames, i)
+		end
+	end
+	if on then table.insert(UISpecialFrames, "PWuiForeverMinimapBox") end
+end
+
 local function lay()
 	if not box then return end
 	local db = ns.db
@@ -406,6 +418,27 @@ local function lay()
 	opener:SetShown(db.mapBox and count > 0)
 	box:SetShown(db.mapBox and (editing or db.mapBoxOpen and count > 0))
 	if db.mapBoxOpen then opener:LockHighlight() else opener:UnlockHighlight() end
+	escapes(db.mapBox and db.mapBoxAway and not editing)
+end
+
+-- A click somewhere else closes the box. Not one on our settings, where its look is picked, nor on a menu that a button in it
+-- has opened: closed at the press of the mouse, the menu would never get the click.
+local function over(f) return type(f) == "table" and f:IsShown() and f:IsMouseOver() end
+
+local function onMenu()
+	for _, f in ipairs(type(GetMouseFoci) == "function" and GetMouseFoci() or {}) do
+		if type(f) == "table" and not (f.IsForbidden and f:IsForbidden()) and f.GetFrameStrata and f:GetFrameStrata() == "FULLSCREEN_DIALOG" then return true end
+	end
+	return false
+end
+
+local function elsewhere()
+	local db = ns.db
+	if not (db and box and box:IsShown() and db.mapBoxOpen and db.mapBoxAway) or lem and lem:IsInEditMode() then return end
+	if over(box) or over(opener) or over(PWuiForeverWindow) or onMenu() then return end
+	db.mapBoxOpen = false
+	lay()
+	if ns.Window then ns.Window.refresh() end
 end
 
 local function placeOpener()
@@ -520,6 +553,12 @@ local function build()
 	if box.SetDontSavePosition then box:SetDontSavePosition(true) end
 	box:EnableMouse(true)
 	box:Hide()
+	box:SetScript("OnHide", function(self) -- by Esc (not when all of the screen is hidden: then it is still "shown")
+		if self:IsShown() or not (ns.db.mapBoxOpen and ns.db.mapBoxAway) then return end
+		ns.db.mapBoxOpen = false
+		opener:UnlockHighlight()
+		if ns.Window then ns.Window.refresh() end
+	end)
 	box.ground = CreateFrame("Frame", nil, box)
 	box.ground:SetFrameLevel(LEVEL)
 	box.ground:SetAllPoints(box)
@@ -571,6 +610,8 @@ end
 
 local function setup()
 	if type(Minimap) ~= "table" then return end
+	if ns.db.mapBoxAway then ns.db.mapBoxOpen = false end -- (left open at the logout)
+	pcall(ns.on, "GLOBAL_MOUSE_DOWN", elsewhere)
 	Skin.dark(MinimapCompassTexture, "hud")
 	Skin.dark(MinimapCompassTextureUnderlay, "hud") -- the ring when "rotate minimap" is on
 	Skin.dark(path(MinimapCluster, "ZoneTextButton", "StateTexture"), "hud")

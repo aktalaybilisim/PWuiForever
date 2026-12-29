@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.1.3
+
+- **Themes for the portrait,** for you, your target, your focus and your party: *Joined* (new, and on by default), *Square*,
+  *Medallion*, *Jewel* and *Vine*, all in the game's own art. In each the portrait stands on the end of the bars, a little
+  higher or level with them, so the frame is one piece. *Game's own* is the frame as it was. Where there is a dragon (your
+  elite frame, elite and rare targets) the portrait is always round.
+- **A size and a height for the portrait alone:** 50% to 200%, and up or down by 30, while the bars stay as they are. The
+  level, the faction icon, the combo points, the dragon and the glow of a fight go with it. While *You and your target
+  together* is on, your target's portrait follows yours.
+- **The faction icon is in front of the level** on every frame, and higher. On a target it was hidden behind it.
+- **Your party in the same themes,** picked on its own: no empty piece between the portrait and the bars any more, the members
+  stand closer together, and the medallion shows each one's level.
+- **Your target's cast bar is part of the frame,** so you see in time what to interrupt: right under the mana bar and as wide,
+  with the seconds left in it, in front of everything. The buffs move down while it is there. The game puts it under the
+  buffs, where the action bars could hide it. Your focus's too. Both have a box of their own in Edit Mode, to drag them
+  anywhere.
+- **The background has the corners of its metal frame:** behind an action bar and the minimap box the stone stuck out of the
+  cut corners.
+- **Four backgrounds for your party, each rounded or square:** the game's own (the one you begin with), *Metal edge*,
+  the stone and metal of the action bars, *Carved*, the frame of Forever's windows, and *Shadow*, a dark shade that fades away
+  at its sides. The round corners are beside the portraits, as in the game, or at the end of the bars. A setting says how far
+  it reaches past the members.
+- **A click on a member targets them with *Show Background* on, too:** the game's own background, out of sight behind ours,
+  could take the clicks.
+- **The box of the minimap's icons closes by itself:** a click anywhere outside it, or Esc. To have it stay open until you
+  click the bag, untick *A click elsewhere closes it* on the Minimap page.
+- **No experience bar in a battleground:** it comes back when you leave. The honor bar the game puts in its place is not shown
+  either while there is nothing in it. A box on the General page shows them there again.
+- **Edit Mode in a battleground:** no Lua error when it opens. The game hides the place of some of a target's pieces there, and
+  the boxes hung from them. A box whose place is hidden is not shown for as long, and the others no longer stay away with it.
+- **A frame's settings have a part for the portrait:** the class icon and the elite frame moved there from *Look*.
+
 ## 0.1.2
 
 - **Crossed swords beside a frame while its player is in combat:** yours, your target's and your focus's, with the game's own

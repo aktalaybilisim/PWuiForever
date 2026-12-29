@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.1.2"
+ns.VERSION = "0.1.3"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/pwui harf) keeps them.
@@ -63,6 +63,7 @@ local MAIN = { player = true, target = true, focus = true }
 local PAIR = { player = true, target = true }
 local THEIRS = { targettarget = true, focustarget = true }
 local PARTY = { party = true }
+local FACES = { player = true, target = true, focus = true, party = true }
 local OTHERS = { target = true, focus = true }
 local FIVE = { player = true, target = true, focus = true, targettarget = true, focustarget = true }
 local PLAYERS = { player = true, target = true, focus = true, targettarget = true, focustarget = true, party = true }
@@ -75,8 +76,8 @@ ns.FRAME_OPTIONS = {
 			"The size of the whole frame, on top of its size in Edit Mode. The pet frame and the cast bar keep their own." } },
 	{ name = "together", kind = "check", default = true, on = PAIR,
 		text = { "Oyuncu ve hedef birlikte", "You and your target together" },
-		tip = { "Açıkken birinin boyutunu, mana barının yüksekliğini ya da ortaya uzaklığını değiştirince öbürününki de aynı olur.",
-			"While this is on a new size, mana bar or distance from the middle for one of the two is the other's too." } },
+		tip = { "Açıkken birinin boyutunu, portresini, mana barının yüksekliğini ya da ortaya uzaklığını değiştirince öbürününki de aynı olur.",
+			"While this is on a new size, portrait, mana bar or distance from the middle for one of the two is the other's too." } },
 	-- Where the two stand, as numbers in the screen's units. The height is always one for both: they stand on one line.
 	{ name = "byNumber", kind = "check", default = false, on = PAIR,
 		text = { "Yerini sayıyla ver", "Place by numbers" },
@@ -113,10 +114,33 @@ ns.FRAME_OPTIONS = {
 		needs = function(cfg) return cfg.own end, text = { "Debuff'lar yanında", "Debuffs beside them" },
 		tip = { "Bir üyenin üstündeki en fazla dört debuff, çerçevesinin yanında.", "Up to four debuffs of a member, next to their frame." } },
 	-- (on or off is the game's own box for it, "Show Background" of the party in Edit Mode)
+	{ name = "partyStone", kind = "choice", default = "game", on = PARTY,
+		needs = function(cfg) return cfg.own end, text = { "Zemin teması", "Background theme" },
+		tip = { "Grubun arkasındaki zeminin görünüşü, hepsi oyunun kendi görselleridir. Zemini Düzenleme Modu açar ve kapatır: gruba tıkla, 'Show Background'.",
+			"The look of what is behind the party, all in the game's own art. Edit Mode turns it on and off: click the party there, 'Show Background'." },
+		values = {
+			{ "game", { "Oyunun kendisi", "Game's own" }, tip = { "Oyunun kendi grup zemini, ince açık bir çizgiyle.", "The game's own party background, with a thin light line." } },
+			{ "metal", { "Metal kenar", "Metal edge" }, art = "UI-HUD-ActionBar-Frame", tip = { "Aksiyon barlarının taşı ve metali.", "The stone and the metal of the action bars." } },
+			{ "carved", { "Oymalı", "Carved" }, art = "common-insideframe", tip = { "Forever pencerelerinin işlemeli çerçevesi.", "The carved frame of Forever's windows." } },
+			{ "shadow", { "Gölge", "Shadow" }, tip = { "Çizgisi olmayan koyu bir gölge, kenarlara doğru kaybolur.", "A dark shade without a line, which fades away at its sides." } },
+		} },
+	{ name = "partyStoneShape", kind = "choice", default = "game", on = PARTY,
+		needs = function(cfg) return cfg.own end, text = { "Zemin köşeleri", "Background corners" },
+		tip = { "Zeminin köşeleri. Her temada üçü de vardır.", "The corners of the background. Every theme has all three." },
+		values = {
+			{ "game", { "Portre yanı", "By the portraits" }, tip = { "Oyundaki gibi: portrelerin olduğu yanda yuvarlak, barların ucunda düz.",
+				"As the game has it: rounded where the portraits are, straight at the end of the bars." } },
+			{ "round", { "Bar ucu", "Bar end" }, tip = { "Ekranın kenarından uzak yanda yuvarlak, kenara bakan yanda düz.",
+				"Rounded away from the edge of the screen, straight towards it." } },
+			{ "square", { "Köşeli", "Square" }, tip = { "Hiçbir yanda yuvarlak değil.", "Rounded on neither side." } },
+		} },
 	{ name = "partyStoneAlpha", kind = "slider", min = 0.10, max = 1, step = 0.05, percent = true, default = 1, on = PARTY,
 		needs = function(cfg) return cfg.own end, text = { "Zeminin opaklığı", "Background opacity" },
-		tip = { "Grubun arkasındaki taş zemin ne kadar koyu. Zemini Düzenleme Modu açar ve kapatır: gruba tıkla, 'Show Background'.",
-			"How solid the stone behind the party is. Edit Mode turns it on and off: click the party there, 'Show Background'." } },
+		tip = { "Grubun arkasındaki zemin ne kadar koyu. Zemini Düzenleme Modu açar ve kapatır: gruba tıkla, 'Show Background'.",
+			"How solid the background behind the party is. Edit Mode turns it on and off: click the party there, 'Show Background'." } },
+	{ name = "partyStoneRoom", kind = "slider", min = 0, max = 30, step = 1, default = 2, on = PARTY,
+		needs = function(cfg) return cfg.own end, text = { "Zeminin payı", "Background margin" },
+		tip = { "Zeminin üyelerin çevresinden ne kadar taştığı. 0 en darı.", "How far the background reaches past the members. 0 is the narrowest." } },
 	{ name = "alpha", kind = "slider", min = 0.2, max = 1, step = 0.05, percent = true, default = 1, on = FIVE,
 		text = { "Opaklık", "Opacity" },
 		tip = { "Çerçevenin ne kadar görünür olduğu.", "How solid the frame is." } },
@@ -143,10 +167,10 @@ ns.FRAME_OPTIONS = {
 		tip = { "Can yarının altına inince barın boş kısmı kızarmaya başlar, çeyrekte iyice kırmızıdır. Hedefte ve odakta yalnızca dostlar için. İsim can barının içindeyken çalışır.",
 			"Below half of the health what is empty of the bar turns red, at a quarter it is all red. Of a target and a focus only for friends. Works while the name is inside the health bar." } },
 	{ name = "outerGlow", combat = true, kind = "check", default = true, all = true, on = MAIN,
-		needs = function(cfg) return not cfg.hideGlow end,
+		needs = function(cfg) return not cfg.hideGlow and cfg.shape == "game" end,
 		text = { "Savaşta çevresi parlar", "Glow around it in a fight" },
-		tip = { "Savaşta kırmızı, dinlenirken altın rengi, tehdit varken tehdidin renginde: çerçevenin tamamının çevresinde. Kapalıyken oyunun kendi parlaması: portrenin içinde ve can barının ortasından geçen çizgide.",
-			"Red in a fight, gold while resting, in the colour of the threat when there is one: round the whole frame. Off: the game's own glow, in the portrait and along a line through the health bar." } },
+		tip = { "Savaşta kırmızı, dinlenirken altın rengi, tehdit varken tehdidin renginde: çerçevenin tamamının çevresinde. Kapalıyken oyunun kendi parlaması: portrenin içinde ve can barının ortasından geçen çizgide. O, oyunun kendi portresine göre çizilmiştir: başka bir portre temasında parıltı hep çerçevenin çevresindedir.",
+			"Red in a fight, gold while resting, in the colour of the threat when there is one: round the whole frame. Off: the game's own glow, in the portrait and along a line through the health bar. That one is drawn for the game's own portrait: with another portrait theme the glow is always round the frame." } },
 	{ name = "fight", combat = true, kind = "check", default = true, all = true, on = MAIN,
 		text = { "Savaş simgesi", "Combat icon" },
 		tip = { "Savaştayken çerçevenin yanında oyunun çapraz kılıçları çıkar. Hedefte ve odakta yalnızca oyuncular için: PvP'de karşındakinin savaşta olup olmadığı bir bakışta görülür.",
@@ -168,10 +192,31 @@ ns.FRAME_OPTIONS = {
 			{ "line", { "İnce çizgi", "Thin line" }, tip = { "Arada ince, koyu bir çizgi.", "A thin dark line." } },
 			{ "metal", { "Kenarlık", "Border" }, tip = { "Çerçevenin kendi metal kenarlığı.", "The frame's own metal edge." } },
 		} },
-	{ name = "classPortrait", kind = "check", default = false, all = true, on = PLAYERS,
+	-- The portrait (Portrait.lua).
+	{ name = "shape", face = true, kind = "choice", picture = "shape", default = "joined", on = FACES,
+		needs = function(cfg) return cfg.own ~= false end,
+		text = { "Portre teması", "Portrait theme" },
+		tip = { "Portrenin çerçevesi ve barlarla nasıl birleştiği. Hepsi oyunun kendi görselleridir. Ejderhalı bir çerçevede (senin elit çerçeven, elit ve nadir hedefler) portre hep yuvarlaktır.",
+			"The frame of the portrait and how it is joined to the bars, all in the game's own art. Where there is a dragon (your elite frame, elite and rare targets) the portrait is always round." },
+		values = {
+			{ "joined", { "Bütünleşik", "Joined" }, tip = { "Oyunun yuvarlak portresi, barların ucuna oturur ve biraz yukarıdadır.", "The game's round portrait, set on the end of the bars and a little higher." } },
+			{ "square", { "Kare", "Square" }, art = "Legacy-Tree-Frame-icon-frame", tip = { "Barlarla aynı yükseklikte kare bir portre: çerçeve tek parça bir kutu olur.", "A square portrait as high as the bars: the frame is one long box." } },
+			{ "medal", { "Madalyon", "Medallion" }, art = "delves-companion-portrait-frame", tip = { "Kalın halkalı bir madalyon, seviye altındaki yuvada yazar.", "A medallion with a broad rim, the level in the socket below." } },
+			{ "jewel", { "Mücevher", "Jewel" }, art = "pvptalents-warmode-ring", tip = { "Altında yeşil taş olan bir halka.", "A ring with a green stone at its foot." } },
+			{ "vine", { "Sarmaşık", "Vine" }, art = "spellbook-item-iconframe", tip = { "Yaprak ve dallarla süslü kare bir çerçeve.", "A square frame with leaves and tendrils." } },
+			{ "game", { "Oyunun kendisi", "Game's own" }, tip = { "Portre oyunun koyduğu yerde ve boyutta.", "The portrait where the game has it, and as big." } },
+		} },
+	{ name = "faceSize", face = true, kind = "slider", min = 0.5, max = 2, step = 0.05, percent = true, default = 1, on = FACES,
+		needs = function(cfg) return cfg.shape ~= "game" and cfg.own ~= false end, text = { "Portrenin boyutu", "Size of the portrait" },
+		tip = { "Yalnızca portre büyür ya da küçülür, barlar aynı kalır. 'Oyunun kendisi' temasında portre ile barlar tek bir resimdir, orada değişmez.",
+			"Only the portrait grows or shrinks, the bars stay as they are. In the theme 'Game's own' the two are one picture: there it cannot change." } },
+	{ name = "faceHigh", face = true, kind = "slider", min = -30, max = 30, step = 1, default = 0, on = FACES,
+		needs = function(cfg) return cfg.shape ~= "game" and cfg.own ~= false end, text = { "Portre yukarı / aşağı", "Portrait up / down" },
+		tip = { "Portrenin barlara göre yüksekliği: artı yukarı, eksi aşağı. 0 temanın kendi yeridir.", "How high the portrait stands next to the bars: plus is up, minus is down. 0 is the theme's own place." } },
+	{ name = "classPortrait", face = true, kind = "check", default = false, all = true, on = PLAYERS,
 		text = { "Portre yerine sınıf simgesi", "Class icon as the portrait" },
 		tip = { "Oyuncuların yüzü yerine sınıflarının simgesi görünür.", "Players show the icon of their class in place of their face." } },
-	{ name = "ornament", kind = "choice", picture = "elite", default = "none", on = { player = true },
+	{ name = "ornament", face = true, kind = "choice", picture = "elite", default = "none", on = { player = true },
 		text = { "Elit çerçeve", "Elite frame" },
 		tip = { "Çerçevenin tamamı elit olur: portrede oyunun ejderhası, çerçevenin bütün metali de onun altınında ya da gümüşünde.",
 			"The whole frame of an elite: the game's dragon round your portrait, and all the metal of the frame in its gold or silver." },
@@ -186,7 +231,7 @@ ns.FRAME_OPTIONS = {
 			{ "rare", { "Kanatlı gümüş", "Winged silver" }, art = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged",
 				tip = { "Oyunun nadir yaratıklara koyduğu ejderha.", "The dragon the game puts on a rare creature." } },
 		} },
-	{ name = "eliteDark", kind = "check", default = true, on = { player = true },
+	{ name = "eliteDark", face = true, kind = "check", default = true, on = { player = true },
 		needs = function(cfg) return cfg.ornament ~= "none" end,
 		text = { "Elit çerçeve koyu", "Dark elite frame" },
 		tip = { "Açıkken ejderha ve çerçeve seçtiğin temanın rengini alır. Kapalıyken altın ya da gümüş kalır, tema koyu olsa da.",
@@ -201,6 +246,14 @@ ns.FRAME_OPTIONS = {
 	{ name = "castTime", kind = "check", default = true, all = true, cast = true, on = MAIN,
 		text = { "Büyünün kalan süresi", "Time left of the cast" },
 		tip = { "Büyü barının sağında, bitmesine kaç saniye kaldığı.", "Right of the cast bar: how many seconds are left." } },
+	-- A target's bar has no box of the game's in Edit Mode: it gets one of ours.
+	{ name = "castX", kind = "slider", min = -300, max = 300, step = 1, default = 0, cast = true, on = OTHERS,
+		text = { "Sağa / sola kaydır", "Move right / left" },
+		tip = { "Büyü barı yerinden ne kadar sağa (+) ya da sola (-). Düzenleme Modu'nda kutusunu sürükleyerek de taşınır.",
+			"How far right (+) or left (-) of its place the cast bar is. Its box can be dragged in Edit Mode too." } },
+	{ name = "castY", kind = "slider", min = -300, max = 300, step = 1, default = 0, cast = true, on = OTHERS,
+		text = { "Yukarı / aşağı kaydır", "Move up / down" },
+		tip = { "Büyü barı yerinden ne kadar yukarı (+) ya da aşağı (-).", "How far up (+) or down (-) of its place the cast bar is." } },
 	{ name = "hideName", kind = "check", default = false, all = true, on = EVERY, text = { "İsmi gizle", "Hide the name" } },
 	{ name = "hideLevel", kind = "check", default = false, on = MAIN, text = { "Seviyeyi gizle", "Hide the level" } },
 	{ name = "hideGlow", kind = "check", default = false, on = MAIN, text = { "Parlamayı gizle", "Hide the glow" },
@@ -228,14 +281,15 @@ end
 
 -- The window and Edit Mode show them in parts, one at a time.
 ns.FRAME_PARTS = {
-	{ "look", { "Görünüm", "Look" }, tip = { "Boyut, yer, portre ve süs.", "Size, place, portrait and ornament." } },
+	{ "look", { "Görünüm", "Look" }, tip = { "Boyut, yer ve opaklık.", "Size, place and opacity." } },
+	{ "face", { "Portre", "Portrait" }, tip = { "Portrenin teması, boyutu, yüksekliği ve elit çerçeve.", "The theme of the portrait, its size, its height and the elite frame." } },
 	{ "bars", { "Can ve mana", "Health, mana" }, tip = { "İki barın yüksekliği, arası, renkleri ve içindeki isim.", "How tall the two bars are, what is between them, their colours and the name in them." } },
 	{ "combat", { "Savaş", "Combat" }, tip = { "Çerçevenin çevresindeki parıltı ve yanındaki savaş simgesi.", "The glow around the frame and the combat icon beside it." } },
-	{ "cast", { "Büyü barı", "Cast bar" }, tip = { "Yapılan büyünün simgesi ve kalan süresi.", "The icon of the spell being cast and the time left." } },
+	{ "cast", { "Büyü barı", "Cast bar" }, tip = { "Yapılan büyünün simgesi, kalan süresi ve barın yeri.", "The icon of the spell being cast, the time left and where the bar is." } },
 	{ "hide", { "Gizlenecekler", "Pieces to hide" }, tip = { "Çerçevede görmek istemediğin parçalar.", "What of the frame you do not want to see." } },
 }
 function ns.partOf(o)
-	return o.cast and "cast" or o.bars and "bars" or o.combat and "combat" or o.name:find("^hide") and "hide" or "look"
+	return o.cast and "cast" or o.face and "face" or o.bars and "bars" or o.combat and "combat" or o.name:find("^hide") and "hide" or "look"
 end
 
 local function frame(key)
@@ -328,11 +382,13 @@ ns.DEFAULTS = {
 	-- experience and reputation
 	plainStatus = true,     -- the experience / reputation bar without ticks: a smooth fill, a light at its end, numbers that read well
 	statusText = true,      -- the numbers on it always, not only under the mouse
+	hideXpPvp = true,       -- no experience bar in a battleground
 	-- the minimap
 	mapShape = "round",     -- "round" as the game has it, or "square"
 	mapFrame = "match",     -- the frame of a square one: "match" (goes with buttonFrame), "ring", "diamond", "bar", "classic", "plunder" or "none"
 	mapBox = true,          -- the buttons of addons at its edge are in one box (how it looks: ns.MAP_OPTIONS)
 	mapBoxOpen = false,     -- is that box open
+	mapBoxAway = true,      -- a click anywhere else, or Esc, closes it
 	mapBoxAngle = 215,      -- where on the edge its button is
 	mapBoxPlaces = {},      -- where it was dragged to, for each layout of Edit Mode: name = { point, x, y }
 	rollPlaces = {},        -- the same of the windows of a loot roll
@@ -458,8 +514,9 @@ ns.SETTINGS = {
 	{ key = "mapBox", kind = "check", text = { "Simgeleri kutuda topla", "Gather the icons in a box" },
 		tip = { "Addonların minimap'in çevresine koyduğu düğmeler tek kutuda durur. Minimap'in kenarındaki çanta kutuyu açar ve kapatır.",
 			"The buttons addons put round the minimap are in one box. The bag at the minimap's edge opens and closes it." } },
-	{ key = "mapBoxOpen", kind = "check", needs = function(db) return db.mapBox end, text = { "Kutu açık", "The box is open" },
-		tip = { "Minimap'in kenarındaki çantaya tıklamakla aynı.", "The same as a click on the bag at the minimap's edge." } },
+	{ key = "mapBoxAway", kind = "check", needs = function(db) return db.mapBox end, text = { "Dışına tıklayınca kapansın", "A click elsewhere closes it" },
+		tip = { "Kutunun dışında bir yere tıklayınca ya da Esc'e basınca kutu kapanır. Kapalıyken yalnızca çanta kapatır.",
+			"The box closes when you click anywhere outside it, or press Esc. Off, only the bag closes it." } },
 
 	{ page = "general", head = { "Buff'lar ve deneyim", "Buffs and experience" } },
 	{ key = "auraBorders", kind = "check", text = { "Buff'lara düğme çerçevesi", "Buffs in a button's frame" },
@@ -471,6 +528,9 @@ ns.SETTINGS = {
 	{ key = "statusText", kind = "check", text = { "Deneyim sayıları hep görünsün", "Always show the experience numbers" },
 		tip = { "Deneyim ve itibar barındaki sayılar fare üzerinde değilken de görünür.",
 			"The numbers on the experience and reputation bar show without the mouse on it too." } },
+	{ key = "hideXpPvp", kind = "check", text = { "Savaş alanında deneyim barı gizlensin", "No experience bar in battlegrounds" },
+		tip = { "Savaş alanındayken deneyim barı ve onun yerine gelen boş onur barı görünmez, çıkınca geri gelir. Düzenleme Modu'nda ikisi de görünür.",
+			"The experience bar, and the empty honor bar the game puts in its place, are not seen in a battleground. They come back when you leave. Edit Mode shows both." } },
 	{ head = { "Pencereler", "Windows" } },
 	{ key = "moveWindows", kind = "check", text = { "Pencereler sürüklenebilsin", "Windows can be dragged" },
 		tip = { "Oyunun pencerelerini başlığından tutup sürükle: bıraktığın yerde kalır, sonraki açılışta da orada çıkar.",

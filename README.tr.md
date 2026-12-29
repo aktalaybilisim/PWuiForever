@@ -16,7 +16,7 @@ kapatılabilir.
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Sürüm 0.1.2. Her şey oyunun içinde çalışır.
+Sürüm 0.1.3. Her şey oyunun içinde çalışır.
 
 ## Özellikler
 
@@ -72,6 +72,9 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 - Oyuncularda **can barı sınıf renginde**, **yaratıklar sana tutumuna göre:** düşman kırmızı, tarafsız sarı, dost yeşil,
   başkasının vurduğu gri.
 - **İsim sınıf renginde.**
+- **Portre ve barlar tek parça:** oyunun kendi görsellerinden beş tema (bütünleşik, kare, madalyon, mücevher, sarmaşık) ya da
+  olduğu gibi oyunun kendi çerçevesi. Sen, hedefin, odağın ve grubun için.
+- **Yalnızca portre için boyut ve yükseklik:** %50 ile %200 arası, yukarı ya da aşağı; barlar aynı kalır.
 - **Portre yerine sınıf simgesi**, oyunun kendi sınıf simgeleriyle.
 - **İsim can barının içinde** (sen, hedefin, odağın): bar ismin durduğu yere kadar uzar, iki kat yüksek olur ve isim içinde
   yazar. Kapatınca isim oyunun kendi şeridine döner.
@@ -101,20 +104,24 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 <p align="center"><img src="media/gallery/07_bars.jpg" alt="Büyünün simgesi ve kalan süre, çentiksiz deneyim barı"></p>
 
-- Barın solunda, aksiyon düğmelerinin çerçevesinde **yapılan büyünün simgesi**, sağında **kalan saniye**: kendi büyü barında,
+- Barın solunda, aksiyon düğmelerinin çerçevesinde **yapılan büyünün simgesi**, sağ ucunda **kalan saniye**: kendi büyü barında,
   hedefininkinde ve odağınınkinde, her biri kendi ayarı ve simge boyutuyla.
+- **Hedefinin büyü barı baktığın yerde:** mana barının hemen altında, onunla aynı genişlikte ve her şeyin önünde; neyi kesmen
+  gerektiğini zamanında görürsün. O sırada buff'lar aşağı kayar. Odağınınki de aynıdır.
 
 ### Grup çerçeveleri
 
-<p align="center"><img src="media/gallery/15_party.jpg" alt="Kendi çerçevenle aynı biçimde grup çerçeveleri, oyunun taş zemini üstünde"></p>
+<p align="center"><img src="media/gallery/15_party.jpg" alt="Kendi çerçevenle aynı biçimde grup çerçeveleri, koyu bir zemin üstünde"></p>
 
-- **Grubun kendi çerçevenle aynı biçimde:** büyük portre ya da sınıf simgesi, içinde isim olan yüksek can barı, gelen iyileşme,
+- **Grubun kendi çerçevenle aynı biçimde:** beş temadan birinde portre ya da sınıf simgesi, içinde isim olan yüksek can barı, gelen iyileşme,
   güç barı, lider, rol ve baskın işareti, tehdit parlaması, hazır kontrolü ve çağırma.
 - Her üyenin **en fazla dört debuff'ı** çerçevesinin yanında, türünü söyleyen renkli kenarıyla.
 - **Menzil dışındakiler solar**; ölü, hayalet ve çevrimdışı olan barın üstünde yazar.
 - Tıklayınca hedef alınır, sağ tık oyunun menüsünü açar; tıklamayla büyü yapan addon'lar da bunları görür.
-- **Arkalarında zemin:** Düzenleme Modu'nda grubun *Show Background* kutusunu işaretle. Oyun pencerelerinin taş zeminidir ve grupta
-  kaç kişi varsa o kadar uzar; opaklığını PWui'de ayarlarsın.
+- **Arkalarında zemin:** Düzenleme Modu'nda grubun *Show Background* kutusunu işaretle ve dört görünümden birini seç:
+  oyunun kendisi; *Metal kenar*, aksiyon barlarının taşı ve metali; *Oymalı*, Forever pencerelerinin çerçevesi; ya da
+  *Gölge*, kenarlara doğru kaybolan koyu bir gölge. Her biri oyundaki gibi portrelerin yanında ya da barların ucunda yuvarlak,
+  istersen köşeli olur. Opaklığını ve üyelerden ne kadar taştığını da ayarlarsın.
 - Yerleri Düzenleme Modu'ndaki grup kutusudur; boyutları ve üyelerin arası PWui'nindir. Grup petleri gösterilmez.
 - *PWui'nin grup çerçevesi* kutusu kapalıyken ya da Düzenleme Modu'nda baskın tarzı grup çerçevesi seçiliyken oyununki görünür.
 
@@ -124,7 +131,8 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 - PWui penceresinin üstündeki ***Düzenleme Modu* düğmesi** onu her sayfadan açar.
 - **Düzenleme Modu'nda bir birim çerçevesine tıkla:** PWui ayarları *Çerçeveler* sayfasındaki bölümlerle, biri açık olacak şekilde, oyunun kendi ayarlarının hemen altında, aynı pencerede.
-  Büyü barının orada kendi kutusu var, ayarları da onun altında.
+- **Büyü barlarının orada kendi kutusu var,** ayarları da onun altında: seninki oyunun kutusu, hedefininki ve odağınınki
+  PWui'nin. İstediğin yere sürükle; çerçeveleriyle birlikte taşınırlar.
 - **Hedefinin hedefi ve odağının hedefi Düzenleme Modu'nda kendi kutusunu alır**; oyun bunu onlara vermez. Kutuyu oyunun
   çerçeveleriyle aynı mıknatıslarla sürükle, ya da boyutu ve yeri kaydırıcılarla ayarla. *Konumu Sıfırla* onu oyunun astığı
   yere geri koyar.
@@ -160,8 +168,9 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 - **Yuvarlak ya da kare.** Kare olan köşeleri de gösterir.
 - **Kare haritanın çerçevesi:** seçtiğin düğme çerçevesine uyar ya da hep aynı kalır: yuvarlak haritanın halka metali,
   perçinli, ince, klasik kare, korsan ya da çerçevesiz. Hepsi temaya uyar.
-- **Addon'ların simgeleri tek kutuda:** minimap'in kenarındaki çanta kutuyu açar ve kapatır. Bir sıradaki simge sayısını,
-  boyutu, aralığı ve arkalarındaki zemini sen ayarlarsın; kutu Düzenleme Modu'nda taşınır. Kapatınca her simge kenara döner.
+- **Addon'ların simgeleri tek kutuda:** minimap'in kenarındaki çanta kutuyu açar; başka bir yere tıklayınca ya da Esc'e
+  basınca kapanır (istersen açık kalır). Bir sıradaki simge sayısını, boyutu, aralığı ve arkalarındaki zemini sen ayarlarsın;
+  kutu Düzenleme Modu'nda taşınır. Özelliği kapatınca her simge kenara döner.
 
 ### Buff'lar
 
@@ -173,6 +182,7 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 - **Çentiksiz, sade bir bar:** yumuşak bir dolgu, ucunda bir ışık ve yüzdesiyle birlikte rahat okunan sayılar
   (17,443 / 41,400 · %42). Dinlenme deneyiminin nereye kadar yettiğini aynı dolgunun koyu kısmı gösterir. Kapatınca oyununki döner.
 - **Bardaki sayılar hep görünür**, fareyi üstüne getirmeden.
+- **Savaş alanında deneyim barı görünmez.** Çıkınca geri gelir. Yerine gelen boş onur barı da görünmez.
 
 ### Oyun oyun olarak kalır
 

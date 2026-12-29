@@ -27,7 +27,7 @@ end
 
 -- where windows were dragged to: a button puts them back, there is no line for it; bars and frames have a list of their own
 -- (the page of the minimap has ns.MAP_OPTIONS; what is dragged there has no line either)
-local seen = { windows = true, bars = true, frames = true, mapBoxAngle = true, mapBoxPlaces = true, rollPlaces = true, mapOrder = true }
+local seen = { windows = true, bars = true, frames = true, mapBoxOpen = true, mapBoxAngle = true, mapBoxPlaces = true, rollPlaces = true, mapOrder = true }
 for _, o in ipairs(ns.MAP_OPTIONS) do
 	case(seen[o.name], nil, "one setting of the name " .. o.name)
 	seen[o.name] = true

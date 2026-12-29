@@ -134,7 +134,8 @@ local function addons(all)
 	for i = 1, count do
 		local name = UISpecialFrames[i]
 		local frame = type(name) == "string" and _G[name]
-		if type(frame) == "table" and not known[frame] then pcall(dressAddon, frame) end
+		-- (the box of the minimap's icons is no window, and what is in it is not ours)
+		if type(frame) == "table" and not known[frame] and name ~= "PWuiForeverMinimapBox" then pcall(dressAddon, frame) end
 	end
 end
 

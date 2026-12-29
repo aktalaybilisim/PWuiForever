@@ -15,7 +15,7 @@ small party frames get a bigger one of ours in their place, and that can be turn
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Version 0.1.2. Everything runs inside the game.
+Version 0.1.3. Everything runs inside the game.
 
 ## Features
 
@@ -70,6 +70,9 @@ You, your target, your focus, the target of each, your pet and your party have t
 - **Health bar in the class colour** for players, and **creatures by how they stand to you:** hostile red, neutral yellow,
   friendly green, grey when someone else tapped it.
 - **Name in the class colour.**
+- **The portrait and the bars in one piece,** in five themes made of the game's own art: joined, square, medallion, jewel
+  and vine, or the game's own frame as it is. For you, your target, your focus and your party.
+- **A size and a height for the portrait alone:** 50% to 200%, up or down, while the bars stay as they are.
 - **Class icon as the portrait**, with the game's own class icons.
 - **The name inside the health bar** (you, your target, your focus): the bar grows up to where the name was, twice as tall,
   and the name stands in it. Off, the name is back on the game's own strip.
@@ -99,20 +102,24 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 <p align="center"><img src="media/gallery/07_bars.jpg" alt="The spell's icon and the seconds left, and experience without ticks"></p>
 
-- **The icon of the spell being cast**, in the frame of the action buttons, left of the bar, and **the seconds left** on its
-  right: on your own cast bar, your target's and your focus's, each with its own setting and icon size.
+- **The icon of the spell being cast**, in the frame of the action buttons, left of the bar, and **the seconds left** at its
+  right end: on your own cast bar, your target's and your focus's, each with its own setting and icon size.
+- **Your target's cast bar where you look:** right under its mana bar and as wide, in front of everything, so you see in time
+  what to interrupt. The buffs move down while it is there. Your focus's is the same.
 
 ### Party frames
 
-<p align="center"><img src="media/gallery/15_party.jpg" alt="Party frames in the shape of your own, on the stone of the game's windows"></p>
+<p align="center"><img src="media/gallery/15_party.jpg" alt="Party frames in the shape of your own, on a dark background"></p>
 
-- **Your party in the shape of your own frame:** a big portrait or class icon, a tall health bar with the name in it, incoming
+- **Your party in the shape of your own frame:** a portrait in any of the five themes or a class icon, a tall health bar with the name in it, incoming
   healing, the power bar, leader, role and raid mark, the glow of threat, ready check and summon.
 - **Up to four debuffs of each member** beside the frame, with the coloured edge that says what kind they are.
 - **Out of range they fade**; dead, ghost and offline are written on the bar.
 - Click to target, right click for the game's menu; click-casting addons see them too.
-- **A background behind them:** tick *Show Background* of the party in Edit Mode. It is the stone of the game's windows, as long
-  as the party is; how solid it is you set in PWui.
+- **A background behind them:** tick *Show Background* of the party in Edit Mode, and pick one of four looks: the game's
+  own, *Metal edge*, the stone and metal of the action bars, *Carved*, the frame of Forever's windows, or *Shadow*, a dark
+  shade that fades away at its sides. Each is rounded beside the portraits, as in the game, or at the end of the bars, or square. How
+  solid it is and how far it reaches past the members is up to you.
 - Their place is the party's box in Edit Mode; size and the gap between the members are PWui's. Party pets are not shown.
 - With the box *PWui's party frames* off, or with raid-style party frames chosen in Edit Mode, you have the game's own.
 
@@ -122,7 +129,9 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 - **The *Edit Mode* button** at the top of the PWui window opens it, from every page.
 - **Click a unit frame in Edit Mode** and its PWui settings are right under the game's own, in the same window, in the same
-  parts as on the *Frames* page, one open at a time. Your cast bar has a box of its own there, and so have its settings.
+  parts as on the *Frames* page, one open at a time.
+- **Cast bars have a box of their own there,** with their settings: yours is the game's, your target's and your focus's are
+  PWui's. Drag them anywhere; they go along with their frame.
 - **The target of your target and of your focus get a box of their own in Edit Mode**, which the game does not give them:
   drag it, with the same magnets as the game's frames, or set size and place with sliders. *Reset Position* puts it back
   where the game hangs it.
@@ -159,8 +168,9 @@ You, your target, your focus, the target of each, your pet and your party have t
 - **Round or square.** The square one shows the corners too.
 - **A frame for the square one:** it goes with the button frame you picked, or it is always the metal of the round one's
   ring, a studded one, a thin one, the classic square one, the pirate one, or none. All of them follow the theme.
-- **The icons of addons in one box:** the bag at the minimap's edge opens and closes it. Icons in a row, size, gap and the
-  background behind them are yours to set, and the box is moved in Edit Mode. Turned off, every icon is back at the edge.
+- **The icons of addons in one box:** the bag at the minimap's edge opens it; a click anywhere else, or Esc, closes it (or
+  it stays open, if you like). Icons in a row, size, gap and the background behind them are yours to set, and the box is
+  moved in Edit Mode. Turned off, every icon is back at the edge.
 
 ### Buffs
 
@@ -172,6 +182,7 @@ You, your target, your focus, the target of each, your pet and your party have t
 - **A plain bar without ticks:** a smooth fill, a light at its end, and numbers that read well, with the percentage
   (17,443 / 41,400 · 42%). How far your rested experience goes is the darker part of the same fill. Off, it is the game's own.
 - **The numbers on the bar stay shown**, without the mouse on it.
+- **No experience bar in a battleground.** It comes back when you leave. An empty honor bar in its place is not shown either.
 
 ### The game stays the game
 

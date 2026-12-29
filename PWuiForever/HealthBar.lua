@@ -26,8 +26,9 @@ local RED = "widgetstatusbar-fill-white"
 local CLAMP = "CLAMPTOBLACKADDITIVE"
 
 local HealthBar = {}
--- key -> { box, bar, mask, texts, art, picture, mana, below, ground, under, red, foot, stand, on = the bar is tall now: how
--- far the foot of the frame is down, edge = what is between the bars, last = where the game's own bar ends, made tall by us }
+-- key -> { key, box, bar, mask, texts, numbers = the mana bar's, clear = both are out of the portrait's way, art, picture,
+-- mana, below, ground, under, red, foot, stand, on = the bar is tall now: how far the foot of the frame is down, edge = what
+-- is between the bars, last = where the game's own bar ends, made tall by us }
 local frames = {}
 
 -- Numbers in the units of the game's frame (232 x 100), from its top. What is seen of the two bars: from the top of the
@@ -252,6 +253,15 @@ function lay.player(b)
 	b.mask:SetPoint("TOPLEFT", b.bar, "TOPLEFT", -2, tall * 0.3)
 end
 
+-- How far the portrait reaches into the bars at a height of the frame (Portrait.lua): the texts keep clear of it.
+local function into(key, y) return ns.UnitFrames.face("into", key, y) or 0 end
+
+-- And beside the numbers of the two bars: as far for both, so that they stand in one line next to a round one.
+local function reach(key)
+	local mine = key == "player"
+	return math.max(into(key, mine and 53.5 or 51.5), into(key, mine and 66 or 65))
+end
+
 -- What the game sets again in a fight: the shape of the bar, and where its texts are in the taller box.
 local function shape(b)
 	local tall, down = 20, 0
@@ -262,8 +272,32 @@ local function shape(b)
 	end
 	b.mask:SetSize(128, tall * 1.6)
 	b.mask:SetPoint("TOPLEFT", b.box, "TOPLEFT", -1, 3 + tall * 0.3)
+	local over = reach(b.key)
 	for point, list in pairs(b.texts) do
-		for i = 1, #list do list[i]:SetPoint(point, b.box, point, point == "LEFT" and 2 or point == "RIGHT" and -3 or 0, down) end
+		for i = 1, #list do
+			list[i]:SetPoint(point, b.box, point, point == "LEFT" and 2 or point == "RIGHT" and -3 - over or -over / 2, down)
+		end
+	end
+end
+
+-- The numbers on both bars, clear of the portrait: its shape or its size is another one now.
+function HealthBar.texts(key)
+	local b = frames[key]
+	if not b then return end
+	local mine = key == "player"
+	local over = reach(key)
+	if over == 0 and not b.clear then return end -- they are where the game has them
+	b.clear = over > 0
+	if mine then
+		for _, t in ipairs(b.texts.LEFT) do t:SetPoint("LEFT", b.box, "LEFT", 2 + over, 0) end
+		for _, t in ipairs(b.texts.CENTER) do t:SetPoint("CENTER", b.box, "CENTER", over / 2, 0) end
+	else
+		shape(b)
+	end
+	for name, p in pairs(b.numbers) do -- (where the game has them: its numbers for the player, for a target)
+		local x = mine and (p[1] == "LEFT" and 2 + over or p[1] == "RIGHT" and -2 or over / 2)
+			or not mine and (p[1] == "LEFT" and 6 or p[1] == "RIGHT" and -7 - over or -over / 2)
+		p[2]:SetPoint(p[1], b.mana.bar, p[1], x, 0)
 	end
 end
 
@@ -303,7 +337,7 @@ end
 -- What the game hangs under a frame goes down with its foot: a target's buffs, and under your frame the totems and the pet.
 local function hang(b)
 	local region, p = b.below, b.hung
-	local down = b.on or 0
+	local down = (b.on or 0) + (b.room or 0)
 	if not region or not p or p[1]:find("^BOTTOM") then return end -- (buffs over the frame)
 	if down == 0 and not b.moved then return end -- it is where the game has it
 	if InCombatLockdown() and region:IsProtected() then
@@ -312,6 +346,21 @@ local function hang(b)
 	end
 	b.late, b.moved = nil, down > 0
 	pcall(region.SetPoint, region, p[1], p[2], p[3], p[4], p[5] - down)
+end
+
+-- For the cast bar that stands under a target's mana bar (CastBar.lua): the picture of the frame, and how far its foot is down.
+function HealthBar.under(key)
+	local b = frames[key]
+	if b then return b.picture, b.on or 0 end
+	return nil, 0
+end
+
+-- While it is there the buffs are so much lower.
+function HealthBar.lower(key, room)
+	local b = frames[key]
+	if not b or (b.room or 0) == room then return end
+	b.room = room
+	hang(b)
 end
 
 -- The pictures behind the bars. Nothing here is protected: it follows the game in a fight too.
@@ -447,7 +496,7 @@ local function add(key, art, content)
 	local box = path(content, "HealthBarsContainer")
 	local bar, mask = path(box, "HealthBar"), path(box, "HealthBarMask")
 	if not (bar and mask and art and type(art.CreateTexture) == "function") or not Skin.atlas(GROUND) then return end
-	local b = { box = box, bar = bar, mask = mask, art = art, picture = path(art, "FrameTexture"),
+	local b = { key = key, box = box, bar = bar, mask = mask, numbers = {}, art = art, picture = path(art, "FrameTexture"),
 		texts = { LEFT = {}, RIGHT = {}, CENTER = {} } }
 	for name, point in pairs(TEXTS) do
 		local text = path(box, name)
@@ -458,6 +507,10 @@ local function add(key, art, content)
 	local shaped, hung = cut and home(cut), power and home(power)
 	if shaped and hung and not ns.secret(cut:GetHeight()) then
 		b.mana = { bar = power, mask = cut, high = cut:GetHeight(), cut = shaped, point = hung, full = path(power, "FullPowerFrame") }
+		for name, point in pairs({ LeftText = "LEFT", RightText = "RIGHT", ManaBarText = "CENTER" }) do
+			local text = path(power, name)
+			if text then b.numbers[name] = { point, text } end
+		end
 	end
 	frames[key] = b
 	for _, script in ipairs({ "OnValueChanged", "OnMinMaxChanged" }) do
@@ -507,7 +560,7 @@ function HealthBar.setup()
 		local b = frames[key]
 		if b and type(f.UpdateHealthBarVisuals) == "function" then
 			hooksecurefunc(f, "UpdateHealthBarVisuals", function()
-				if b.on then shape(b) end -- (0 counts as on)
+				if b.on or b.clear then shape(b) end -- (0 counts as on)
 				warn(key)
 			end)
 		end

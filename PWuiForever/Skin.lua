@@ -219,6 +219,14 @@ function Skin.dark(tex, area, plain, light)
 	return tex
 end
 
+-- The art in it is another one now, darker or lighter than the last: with more light in a theme (see `lighter`), or not.
+function Skin.light(tex, on)
+	on = on or nil
+	if lighter[tex] == on then return end
+	lighter[tex] = on
+	if darkened[tex] then repaint(tex) end
+end
+
 function Skin.metal(tex, colour, keep)
 	if type(tex) ~= "table" or not darkened[tex] then return end
 	if colour or keep then
@@ -287,17 +295,40 @@ function Skin.darkRegions(frame, area)
 end
 
 local ROCK = "Interface\\FrameGeneral\\UI-Background-Rock"
+Skin.ROCK = ROCK
+
+-- The corners of that metal are cut, 4 wide and high where the stone begins under it: so are those of the stone, in two steps
+-- at its top and two at its foot, which the metal covers. Each piece hangs on the next, so that no line is seen between them.
+local STEP = 2.2
 
 function Skin.ground(frame, area)
-	local rock = frame:CreateTexture(nil, "BACKGROUND")
-	rock:SetTexture(ROCK, "REPEAT", "REPEAT")
-	if rock.SetHorizTile then
-		rock:SetHorizTile(true)
-		rock:SetVertTile(true)
+	local rock = {}
+	local function piece()
+		local t = frame:CreateTexture(nil, "BACKGROUND")
+		t:SetTexture(ROCK, "REPEAT", "REPEAT")
+		if t.SetHorizTile then
+			t:SetHorizTile(true)
+			t:SetVertTile(true)
+		end
+		t:SetTexelSnappingBias(0)
+		t:SetSnapToPixelGrid(false)
+		Skin.dark(t, area, true)
+		rock[#rock + 1] = t
+		return t
 	end
-	rock:SetPoint("TOPLEFT", frame, "TOPLEFT", -3, 3)
-	rock:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 2, -2)
-	Skin.dark(rock, area, true)
+	local middle = piece()
+	middle:SetPoint("TOPLEFT", frame, "TOPLEFT", -2.5, 2.5 - 2 * STEP)
+	middle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0.5, 2 * STEP - 1.5)
+	for _, side in ipairs({ { "BOTTOM", "TOP" }, { "TOP", "BOTTOM" } }) do
+		local last = middle
+		for _ = 1, 2 do
+			local t = piece()
+			t:SetHeight(STEP)
+			t:SetPoint(side[1] .. "LEFT", last, side[2] .. "LEFT", STEP, 0)
+			t:SetPoint(side[1] .. "RIGHT", last, side[2] .. "RIGHT", -STEP, 0)
+			last = t
+		end
+	end
 	local edge = frame:CreateTexture(nil, "BORDER")
 	edge:SetAtlas("UI-HUD-ActionBar-Frame")
 	edge:SetPoint("TOPLEFT", frame, "TOPLEFT", -6, 6) -- as far out as the main bar's own

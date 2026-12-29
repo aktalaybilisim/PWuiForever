@@ -34,15 +34,18 @@ def keep(im, name, sharpen=0):
         im.save(os.path.join(SRC, name + ".png"))
 
 
-def text_on(im, box, colour, words, size, ground=None):
+def text_on(im, box, colour, words, size, ground=None, calm=False):
     """The words of a box taken out, `words` written there in the game's font. The ground is what stands left and right of
-    the words (a bar's own gradient), or the column `ground`."""
+    the words (a bar's own gradient), or the column `ground`. calm: a few pixels together, where one of them is grainy."""
     x0, y0, x1, y1 = box
-    px = im.load()
+    px, old = im.load(), im.copy().load()
+    mean = lambda xs, y: tuple(sum(old[x, y + d][i] for x in xs for d in (-1, 0, 1)) / (3.0 * len(xs)) for i in range(3))
     for y in range(y0, y1):
         a, b = px[x0 - 1, y], px[x1, y]
         if ground is not None:
             a = b = px[ground, y]
+        if calm:
+            a, b = mean(range(x0 - 4, x0), y), mean(range(x1, x1 + 4), y)
         for x in range(x0, x1):
             u = (x - x0) / float(x1 - x0)
             px[x, y] = tuple(round(p + (q - p) * u) for p, q in zip(a, b))
@@ -67,6 +70,7 @@ def named(im):
 
 LOOKS = [("dark", "Forever dark"), ("bronze", "Forever bronze"), ("night", "Night blue"), ("blood", "Blood red"), ("fel", "Fel green"),
          ("own", "The game's own")]
+FACES = [("joined", "Joined"), ("square", "Square"), ("medal", "Medallion"), ("jewel", "Jewel"), ("vine", "Vine"), ("big", "Square, at 150%")]
 ELITE = [("none", "None"), ("gold", "Gold"), ("wgold", "Winged gold"), ("silver", "Silver"), ("wsilver", "Winged silver")]
 HUD = (0, 0, 884, 375)
 
@@ -137,8 +141,19 @@ if shot("h_dark"):
         x = 162 + round(47.72 * i)
         keep(shot("b_pirate").crop((x - 145, 154, x - 102, 197)), "key%d" % i, 2)
     # settings
-    keep(shot("f_look").crop((10, 74, 694, 470)), "set_look", 1.5)
+    im, part_of = shot("f_look"), shot("f_portrait")  # (the tabs; the page itself; its lower half with a theme picked, below the tooltip)
+    part_of.paste(shot("f_portrait_jewel").crop((0, 20, 646, 284)), (18, 136))
+    im.paste(part_of.crop((0, 8, 676, 400)), (12, 114))
+    keep(im.crop((10, 74, 688, 504)), "set_look", 1.5)
     keep(shot("skins").crop((26, 112, 686, 292)), "set_looks", 1.5)
+
+# The portrait themes: where the name stands in each (it is in the middle of what the portrait leaves of the bar)
+if shot("s_joined"):
+    for n, box in (("joined", (119, 34, 246, 52)), ("square", (111, 34, 240, 52)), ("medal", (119, 34, 246, 52)), ("jewel", (119, 34, 246, 52)),
+                   ("vine", (113, 34, 242, 52)), ("big", (126, 42, 254, 60))):
+        im = shot("s_" + n)
+        text_on(im, box, (255, 255, 255), "Player", 14, calm=True)
+        keep(im, "face_" + n, 2)
 
 # The party. All four were out of range, faded over the stone behind them: three are shown as they are in range. The third
 # came near a moment later; an icon of another addon that lay on that bar is not in the picture.
@@ -242,6 +257,13 @@ for i, (n, label) in enumerate(ELITE + [("dark", "Dark elite frame")]):
 C["05_elite"] = page("Your own<br>dragon", "The elite frame, round your own portrait.", "Gold or silver, with or without wings, in its own metal or in your theme.", art=x)
 
 
+x = ""
+for i, (n, label) in enumerate(FACES):
+    a, b = 440 + 322 * (i % 2), 36 + 164 * (i // 2)
+    x += img("face_" + n, a, b - 6, 316, 144, "soft") + cap(label, a, b + 134, 316)
+C["16_portrait"] = page("Your portrait,<br>your shape", "Five themes that join the portrait and the bars.", "Its size and height are its own: the bars stay as they are.", art=x)
+
+
 def mana(t):
     steps = [("p_none", "100%"), ("p_150", "150%"), ("p_200", "200%")]
     i = 0 if t < 1.5 or t >= 5.4 else 1 if t < 2.7 else 2
@@ -328,7 +350,7 @@ C["13_editmode"] = page("Set it where<br>you move it", "Click a frame in Edit Mo
     art='<img class="shot abs" src=edit_pwui.png style="left:590px;top:40px;width:462px;height:474px">' + mouse(1016, 116, 54), scene="bg_bluff.jpg", light=.9, note=NOTE)
 
 C["14_settings"] = page("Make it yours", "Every part can be set, or turned off.", "Type <b>/pwui</b> or click the button at the minimap.",
-    art='<img class="shot abs" src=set_look.png style="left:448px;top:86px;width:630px;height:374px">')
+    art='<img class="shot abs" src=set_look.png style="left:448px;top:74px;width:630px;height:411px">')
 
 K = 470 / 325.0
 x = img("party", 446, 44, 209 * K, 470)

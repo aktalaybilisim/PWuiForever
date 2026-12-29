@@ -3,8 +3,8 @@ local ADDON, ns = ...
 -- Your party in the shape of your own frame: the same art of the game's, the name in a tall health bar, debuffs beside it.
 -- The game's own party frames are half as big, cut every longer name, and are laid anew at each change of the group, in a
 -- fight too, so they cannot be made into this: these are four buttons of ours (settings: the `party` ones of
--- ns.FRAME_OPTIONS, in db.frames.party). Switched off, or with the raid-style party frames of Edit Mode, the game's are
--- back, in the theme (UnitFrames.lua).
+-- ns.FRAME_OPTIONS, in db.frames.party; the portrait in one of its themes: Portrait.lua). Switched off, or with the raid-style
+-- party frames of Edit Mode, the game's are back, in the theme (UnitFrames.lua).
 --
 -- The place stays Edit Mode's: ours hang from the game's party frame, which is still there but out of sight. Which of the
 -- four are seen is the game's to say too (RegisterUnitWatch), also in a fight, where an addon can show and hide none.
@@ -20,9 +20,9 @@ local WIDE, HIGH = 198, 71  -- the picture of the frame
 local LEFT, TOP = 17, 14.5  -- where it is in the game's frame: all places below are in that one's units, like HealthBar.lua's
 local ICONS = 4             -- debuffs
 
-local AROUND = 7            -- how far the stone reaches past the frames
+local EDGE = 3              -- and a frame past what is seen of it, as the game's picture does
 
-local box                   -- what holds the four; box.ground: the stone behind them
+local box                   -- what holds the four; box.ground: what is behind them
 local members = {}          -- 1..4: { button, view, unit, and its pieces }
 local editing = false       -- Edit Mode is open
 local sample = false        -- its example is on: members who are not there are you
@@ -125,8 +125,9 @@ local function build(i)
 	ClickCastFrames[button] = true
 
 	-- All that is seen is in here: this frame is not protected, so it can fade in a fight.
+	-- As big as the game's picture, wherever that begins in the button: see whole().
 	local view = CreateFrame("Frame", nil, button)
-	view:SetAllPoints()
+	view:SetSize(WIDE, HIGH)
 	local m = { button = button, view = view, own = "party" .. i, debuffs = {} }
 
 	m.face = picture(view, "BACKGROUND", 1, nil, 24, 19, 60, 60)
@@ -135,7 +136,7 @@ local function build(i)
 	round:SetAtlas("CircleMask")
 	at(round, view, 24, 19, 60, 60)
 	m.face:AddMaskTexture(round)
-	Skin.dark(picture(view, "BACKGROUND", 2, ART, LEFT, TOP, WIDE, HIGH), "unit", true)
+	m.art = Skin.dark(picture(view, "BACKGROUND", 2, ART, LEFT, TOP, WIDE, HIGH), "unit", true)
 	m.ground = ns.HealthBar.empty(picture(view, "BACKGROUND", 3, "UI-CastingBar-Background", 89, 28.5, 119, 31))
 	m.under = ns.HealthBar.empty(picture(view, "BACKGROUND", 3, "UI-CastingBar-Background", 89, 61, 119, 10))
 	m.red = ns.HealthBar.red(picture(view, "BACKGROUND", 4, nil, 89, 28.5, 119, 31))
@@ -159,6 +160,7 @@ local function build(i)
 	local over = CreateFrame("Frame", nil, view)
 	over:SetAllPoints()
 	over:SetFrameLevel(m.health:GetFrameLevel() + 2)
+	m.over = over
 	m.name = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
 	m.name:SetPoint("CENTER", view, "TOPLEFT", 149 - LEFT, TOP - 37)
 	m.name:SetSize(114, 14)
@@ -169,6 +171,7 @@ local function build(i)
 		return t
 	end
 	m.percent, m.value, m.state = number("LEFT", 92), number("RIGHT", 206), number("CENTER", 149)
+	m.level = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline") -- (in a portrait that has a place for it)
 
 	m.threat = ns.UnitFrames.glow(view, true, LEFT, TOP) or picture(view, "OVERLAY", 0, ART .. "-InCombat", LEFT, TOP, WIDE, HIGH)
 	m.leader = picture(over, "OVERLAY", 1, "UI-HUD-UnitFrame-Player-Group-LeaderIcon", 84, 10, 16, 16)
@@ -198,6 +201,61 @@ local function rooms(m)
 	m.heal:SetSize(124, tall)
 	at(m.power, m.view, 87, from, 124, high)
 	at(m.power.mask, m.view, 85, from - high * 0.3, 128, high * 1.6)
+end
+
+-- The name in the middle of what the portrait and the icon of the role leave of the bar.
+local function title(m)
+	local from, to = 92 + (m.beside or 0), m.role:IsShown() and 193 or 206
+	m.name:SetWidth(to - from)
+	m.name:SetPoint("CENTER", m.view, "TOPLEFT", (from + to) / 2 - LEFT, TOP - 37)
+end
+
+-- The portrait: one with the bars, in the theme picked for the party, or the game's. What is over it and beside it goes along.
+-- Gives where the whole frame begins, at the left and at the top, and where it ends below.
+local function whole(m)
+	local cfg, P = config(), ns.Portrait
+	local _, _, _, down = ns.HealthBar.rooms("party")
+	local name = P and P.shape(cfg.shape)
+	local now = name and P.measure("player", name, cfg.faceSize, cfg.faceHigh, down) or nil
+	m.now = now
+	m.face:SetShown(not now)
+	m.art:SetShown(not now)
+	if now then
+		if not m.pieces then
+			m.pieces = P.new(m.view, m.over, "BACKGROUND", 2, { x = LEFT, y = TOP, corner = "TOPLEFT" })
+			for _, tex in ipairs(m.pieces.metal) do Skin.dark(tex, "unit", true) end
+		end
+		m.pieces.lay(now, ART, ART)
+	elseif m.pieces then
+		m.pieces.hide()
+	end
+	if m.threat.Fit then m.threat:Fit(now) end
+
+	-- the signs on it, as big as it is; the leader's over the bars, or at the corner of a square one that is as high as they are
+	local x, y, r = 54, 49, 32
+	if now then x, y, r = now.x, now.y, now.r end
+	local k = math.max(0.7, r / 32)
+	at(m.sign, m.view, x - 16 * k, y - 16 * k, 32 * k, 32 * k)
+	at(m.mark, m.view, x - 11 * k, y - r + 2 - 11 * k, 22 * k, 22 * k)
+	if now and now.shape.square then
+		at(m.leader, m.view, x - r - 3, y - r - 6)
+	else
+		at(m.leader, m.view, now and 86 + P.reach(now, 26) or 84, 10)
+	end
+	local disc = now and now.shape.disc
+	m.level:SetShown(disc ~= nil and disc ~= false)
+	if disc then m.level:SetPoint("CENTER", m.view, "TOPLEFT", x + disc[1] * r - LEFT, TOP - y - disc[2] * r) end
+
+	-- the texts in the bar keep clear of it
+	local below = now and P.reach(now, 52) or 0
+	m.beside = now and P.reach(now, 37) or 0
+	title(m)
+	m.percent:SetPoint("LEFT", m.view, "TOPLEFT", 92 + below - LEFT, TOP - 52)
+	m.state:SetPoint("CENTER", m.view, "TOPLEFT", 149 + below / 2 - LEFT, TOP - 52)
+
+	if not now then return LEFT, TOP, TOP + HIGH, down end
+	local left, top, foot = P.ends(now)
+	return left - EDGE, top - EDGE, foot + EDGE, 0
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -234,6 +292,8 @@ local function condition(unit)
 	if UnitIsDeadOrGhost(unit) then return UnitIsGhost(unit) and ns.L("Hayalet", "Ghost") or DEAD or "Dead" end
 	return nil
 end
+
+local function faceOf(m) return m.now and m.pieces.face or m.face end
 
 local DRAW = {} -- each paints one thing; events say which
 
@@ -274,7 +334,7 @@ function DRAW.colour(m)
 		fill:SetStatusBarDesaturated((r or not online) and true or false)
 		fill:SetStatusBarColor(r or 1, g or 1, b or 1)
 	end
-	m.face:SetDesaturated(not online)
+	faceOf(m):SetDesaturated(not online)
 end
 
 function DRAW.power(m)
@@ -311,12 +371,18 @@ function DRAW.face(m)
 		local ok, found = pcall(ns.UnitFrames.classAtlas, m.unit)
 		atlas = ok and found
 	end
+	local tex = faceOf(m)
 	if atlas then
-		m.face:SetAtlas(atlas)
+		tex:SetAtlas(atlas)
 	else
-		m.face:SetTexCoord(0, 1, 0, 1)
-		SetPortraitTexture(m.face, m.unit, true)
+		tex:SetTexCoord(0, 1, 0, 1)
+		SetPortraitTexture(tex, m.unit, true)
 	end
+end
+
+function DRAW.level(m)
+	local level = known(UnitLevel(m.unit)) -- (0 or less: the game does not know it)
+	m.level:SetText(level and level > 0 and level or "")
 end
 
 local ROLES = { "Tank", "Healer", "Damage" }
@@ -332,6 +398,7 @@ function DRAW.rank(m)
 	end
 	if atlas then m.role:SetAtlas(atlas) end
 	m.role:SetShown(atlas ~= nil)
+	title(m)
 	local mark = known(GetRaidTargetIndex(m.unit))
 	if mark then
 		SetRaidTargetIconTexture(m.mark, mark)
@@ -435,7 +502,7 @@ function draw(m, what)
 	end
 end
 
-local ALL = { "health", "colour", "power", "name", "face", "rank", "threat", "sign", "range", "debuffs" }
+local ALL = { "health", "colour", "power", "name", "face", "level", "rank", "threat", "sign", "range", "debuffs" }
 local function drawAll(m)
 	for i = 1, #ALL do draw(m, ALL[i]) end
 end
@@ -444,7 +511,7 @@ end
 local ABOUT = {
 	UNIT_HEALTH = { "health" }, UNIT_MAXHEALTH = { "health" }, UNIT_HEAL_PREDICTION = { "health" },
 	UNIT_POWER_UPDATE = { "power" }, UNIT_MAXPOWER = { "power" }, UNIT_DISPLAYPOWER = { "power" },
-	UNIT_NAME_UPDATE = { "name", "colour", "face" }, UNIT_PORTRAIT_UPDATE = { "face" }, UNIT_MODEL_CHANGED = { "face" },
+	UNIT_NAME_UPDATE = { "name", "colour", "face" }, UNIT_PORTRAIT_UPDATE = { "face" }, UNIT_MODEL_CHANGED = { "face" }, UNIT_LEVEL = { "level" },
 	UNIT_CONNECTION = ALL, UNIT_FLAGS = { "health", "sign" }, UNIT_PHASE = { "sign", "range" }, UNIT_AURA = { "debuffs" },
 	UNIT_THREAT_SITUATION_UPDATE = { "threat" }, UNIT_IN_RANGE_UPDATE = { "range" }, UNIT_OTHER_PARTY_CHANGED = { "sign" },
 }
@@ -481,7 +548,9 @@ local function forced()
 end
 
 -- The game's own four: seen or not. They stay where they are, so Edit Mode's box does; only the mouse goes through them.
--- Their bars take it on their own and lie over ours: one left out would give a click to another member than the one seen.
+-- Their bars take it on their own and lie over ours: one left out would give a click to another member than the one seen. So does
+-- what the game puts behind them ("Show Background"): as big as all four, and in front of ours once a click has raised the
+-- party, it would swallow every click on a member.
 local mouse = setmetatable({}, { __mode = "k" })  -- a frame of the game's -> what it took: { clicks, movement }
 local stood = setmetatable({}, { __mode = "k" })  -- the row of a member's debuffs -> where the game has it
 
@@ -518,12 +587,14 @@ local function theirs(show)
 	if show and not hidden then return end
 	hidden = not show
 	PartyFrame:SetAlpha(show and 1 or 0)
+	touch(path(PartyFrame, "Background"), show)
 	for i = 1, 4 do
 		local f = path(PartyFrame, "MemberFrame" .. i)
 		local pet, absent = path(f, "PetFrame"), path(f, "NotPresentIcon")
 		touch(f, show)
 		touch(path(f, "HealthBarContainer", "HealthBar"), show)
 		touch(path(f, "ManaBar"), show)
+		touch(path(f, "PowerBarAlt"), show)
 		touch(pet, show)
 		touch(path(pet, "HealthBar"), show)
 		touch(absent, show)
@@ -538,28 +609,379 @@ local function place()
 	box:ClearAllPoints()
 	box:SetScale((PartyFrame:GetScale() or 1) * SCALE * cfg.partySize)
 	box:SetPoint("TOPLEFT", PartyFrame, "TOPLEFT")
-	box:SetSize(WIDE, HIGH * 4 + cfg.partyGap * 3)
+	-- All four have the same settings: they are as big as each other. below: how far a taller mana bar reaches past that.
+	local left, top, foot
+	for _, m in ipairs(members) do
+		rooms(m)
+		left, top, foot, box.below = whole(m)
+	end
+	local wide, high = LEFT + WIDE - left, foot - top
+	box:SetSize(wide, high * 4 + cfg.partyGap * 3)
 	-- The debuffs are on the side where there is more room.
 	local x, middle = PartyFrame:GetCenter(), UIParent:GetCenter()
 	local right = not (x and middle) or x * (PartyFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()) <= middle
+	box.right = right
 	for i, m in ipairs(members) do
-		rooms(m)
+		m.button:SetSize(wide, high)
 		m.button:ClearAllPoints()
-		m.button:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(i - 1) * (HIGH + cfg.partyGap))
+		m.button:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(i - 1) * (high + cfg.partyGap))
+		m.view:SetPoint("TOPLEFT", m.button, "TOPLEFT", LEFT - left, top - TOP)
 		for n, f in ipairs(m.debuffs) do
 			f:ClearAllPoints()
 			if right then
 				f:SetPoint("LEFT", m.view, "RIGHT", 6 + (n - 1) * 30, 5)
 			else
-				f:SetPoint("RIGHT", m.view, "LEFT", -6 - (n - 1) * 30, 5)
+				f:SetPoint("RIGHT", m.view, "LEFT", left - LEFT - 6 - (n - 1) * 30, 5)
 			end
 		end
 	end
 end
 
--- The stone of the game's windows behind the members who are there, as behind an action bar, where the player has ticked
--- "Show Background" for the party in Edit Mode. (The game's own is as wide as its own small frames.) It is not protected,
--- so it grows and shrinks with the party in a fight too, when the game alone shows and hides the members.
+-- What is behind the members who are there, where the player has ticked "Show Background" for the party in Edit Mode: one of
+-- four looks (`partyStone`), all of the game's art, each with round corners on one side or square ones (`partyStoneShape`):
+-- round where the portraits are, as the game has it, or away from the edge of the screen. (The game's own is as wide as its own
+-- small frames.) It is not protected, so it grows and shrinks with the party in a fight too, when the game alone shows and
+-- hides the members.
+-- A maker below takes the frame to fill, and is it round; it gives a function(right) that turns it: right: its round side is on
+-- the right. The other side is the one meant for the edge of the screen.
+
+-- The windows' stone with round corners on one side: two square pieces of it, each cut by a circle, and what is between them
+-- and beside them. Gives a function(right).
+local CIRCLE = "CircleMask"
+
+local function rounded(frame, radius)
+	local function piece()
+		local t = Skin.dark(frame:CreateTexture(nil, "BACKGROUND"), "unit", true)
+		t:SetTexture(Skin.ROCK, "REPEAT", "REPEAT")
+		t:SetHorizTile(true)
+		t:SetVertTile(true)
+		t:SetTexelSnappingBias(0)
+		t:SetSnapToPixelGrid(false)
+		return t
+	end
+	local body, strip, corners = piece(), piece(), {}
+	for _, height in ipairs({ "TOP", "BOTTOM" }) do
+		local c = { at = height, rock = piece(), mask = frame:CreateMaskTexture() }
+		c.mask:SetAtlas(CIRCLE, false, nil, nil, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		c.mask:SetSize(2 * radius, 2 * radius)
+		c.rock:SetSize(radius, radius)
+		c.rock:AddMaskTexture(c.mask)
+		corners[#corners + 1] = c
+	end
+	return function(right)
+		local far, near, way = right and "RIGHT" or "LEFT", right and "LEFT" or "RIGHT", right and -1 or 1
+		body:ClearAllPoints()
+		body:SetPoint("TOP" .. near)
+		body:SetPoint("BOTTOM" .. far, radius * way, 0)
+		strip:ClearAllPoints()
+		strip:SetPoint("TOP" .. far, 0, -radius)
+		strip:SetPoint("BOTTOM" .. far, 0, radius)
+		strip:SetWidth(radius)
+		for _, c in ipairs(corners) do
+			c.rock:ClearAllPoints()
+			c.rock:SetPoint(c.at .. far)
+			c.mask:ClearAllPoints()
+			c.mask:SetPoint(c.at .. far)
+		end
+	end
+end
+
+-- A picture of the game's round a frame of any size: its four corners as they are, and the sides between them as long as they
+-- have to be. share: how much of the picture a corner is; size: how big that is here; out: how far it reaches past the frame.
+-- Gives the eight pieces. (SetTextureSliceMargins does the same, but it takes no notice of the scale of the texture: a big
+-- picture made small does not fit then, and all of it is squeezed.)
+local function edges(frame, atlas, share, size, out, sub)
+	local pieces, corner = {}, {}
+	local function add(x1, x2, y1, y2)
+		local t = frame:CreateTexture(nil, "BORDER", nil, sub)
+		t:SetTexelSnappingBias(0)
+		t:SetSnapToPixelGrid(false)
+		Skin.slice(t, atlas, x1, x2, y1, y2)
+		pieces[#pieces + 1] = t
+		return t
+	end
+	for _, y in ipairs({ "TOP", "BOTTOM" }) do
+		for _, x in ipairs({ "LEFT", "RIGHT" }) do
+			local left, top = x == "LEFT", y == "TOP"
+			local t = add(left and 0 or 1 - share, left and share or 1, top and 0 or 1 - share, top and share or 1)
+			t:SetSize(size, size)
+			t:SetPoint(y .. x, left and -out or out, top and out or -out)
+			corner[y .. x] = t
+		end
+	end
+	local function side(from, at, to, opposite, ...)
+		local t = add(...)
+		t:SetPoint("TOPLEFT", corner[from], at)
+		t:SetPoint("BOTTOMRIGHT", corner[to], opposite)
+	end
+	local a, b = math.min(share, 0.498), math.max(1 - share, 0.502) -- (nothing left between the corners: a hair of the middle)
+	side("TOPLEFT", "TOPRIGHT", "TOPRIGHT", "BOTTOMLEFT", a, b, 0, share)
+	side("BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", "BOTTOMLEFT", a, b, 1 - share, 1)
+	side("TOPLEFT", "BOTTOMLEFT", "BOTTOMLEFT", "TOPRIGHT", 0, share, a, b)
+	side("TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "TOPRIGHT", 1 - share, 1, a, b)
+	return pieces
+end
+
+-- The thin ring round the minimap as a frame with round corners: its four quarters. Its metal is that of the action bars.
+-- scale: how big it is next to the minimap's. (The picture is 253 wide, and the metal begins 22.5 inside it.)
+local RING = "UI-HUD-Minimap-Frame-Circle"
+
+local function ring(frame, scale, out) return edges(frame, RING, 0.5, 126.5 * scale, out) end
+
+-- A shade without a line, that fades away on all sides: columns of the windows' stone, almost black, each with a piece above
+-- and below that fades out. Each hangs on the next, so that no line is seen between them. Round: the columns away from the edge
+-- of the screen are the shorter the further out they stand.
+local SHADE, SOFT = 0.95, 8                -- how dark, and how high the fade above and below is
+local NEAR, FAR = { 4, 2.5 }, { 12, 2.5 }  -- the columns on either side: how many, and how wide each is
+local FADES = 4                            -- how many of them, the outer ones, fade out
+
+local function shadow(frame, round)
+	local function piece()
+		local t = frame:CreateTexture(nil, "BACKGROUND")
+		t:SetTexture(Skin.ROCK, "REPEAT", "REPEAT")
+		t:SetTexelSnappingBias(0)
+		t:SetSnapToPixelGrid(false)
+		return t
+	end
+	local function black(a) return CreateColor(0.05, 0.05, 0.06, a * SHADE) end
+	local function column()
+		local c = { middle = piece(), top = piece(), foot = piece() }
+		c.top:SetHeight(SOFT)
+		c.top:SetPoint("BOTTOMLEFT", c.middle, "TOPLEFT")
+		c.top:SetPoint("BOTTOMRIGHT", c.middle, "TOPRIGHT")
+		c.foot:SetHeight(SOFT)
+		c.foot:SetPoint("TOPLEFT", c.middle, "BOTTOMLEFT")
+		c.foot:SetPoint("TOPRIGHT", c.middle, "BOTTOMRIGHT")
+		return c
+	end
+	local function paint(c, left, right) -- how dark it is at its two sides
+		c.middle:SetGradient("HORIZONTAL", black(left), black(right))
+		c.top:SetGradient("VERTICAL", black((left + right) / 2), black(0))
+		c.foot:SetGradient("VERTICAL", black(0), black((left + right) / 2))
+	end
+	local whole, sides = column(), { LEFT = {}, RIGHT = {} }
+	paint(whole, 1, 1)
+	for _, side in pairs(sides) do
+		for i = 1, math.max(NEAR[1], FAR[1]) do side[i] = column() end
+	end
+	return function(right)
+		for name, side in pairs(sides) do
+			local away = round and (name == "RIGHT") == right
+			local fade, other = away and FAR or NEAR, name == "RIGHT" and "LEFT" or "RIGHT"
+			local last, radius, before = whole.middle, fade[1] * fade[2], 0
+			whole.middle:SetPoint("TOP" .. name, (name == "RIGHT" and -1 or 1) * fade[1] * fade[2], -SOFT)
+			whole.middle:SetPoint("BOTTOM" .. name, (name == "RIGHT" and -1 or 1) * fade[1] * fade[2], SOFT)
+			for i, c in ipairs(side) do
+				local on = i <= fade[1]
+				for _, t in pairs(c) do t:SetShown(on) end
+				if on then
+					c.middle:ClearAllPoints()
+					c.middle:SetWidth(fade[2])
+					-- how much shorter than the full height it is: along a circle, by the middle of the column
+					local out = (i - 0.5) * fade[2]
+					local short = away and radius - math.sqrt(radius * radius - out * out) or 0
+					c.middle:SetPoint("TOP" .. other, last, "TOP" .. name, 0, before - short)
+					c.middle:SetPoint("BOTTOM" .. other, last, "BOTTOM" .. name, 0, short - before)
+					before = short
+					local from, to = math.min(1, (fade[1] - i + 1) / FADES), math.min(1, (fade[1] - i) / FADES)
+					if name == "RIGHT" then paint(c, from, to) else paint(c, to, from) end
+					last = c.middle
+				end
+			end
+		end
+	end
+end
+
+-- The stone and the metal of the action bars (Skin.ground), with its cut corners only away from the edge of the screen: on the
+-- other side it goes on behind the edge of a frame that clips it, and a straight piece of the metal closes it there. Round: the same
+-- stone in the ring.
+local METAL = "UI-HUD-ActionBar-Frame"
+
+local function metal(frame, round)
+	local small = CreateFrame("Frame", nil, frame)
+	small:SetScale(0.77)
+	small:SetAllPoints(frame)
+	local clip = CreateFrame("Frame", nil, small)
+	clip:SetClipsChildren(true)
+	local inner, turn = CreateFrame("Frame", nil, clip), nil
+	local over = inner -- what the straight piece is drawn on
+	if round then
+		local rock = CreateFrame("Frame", nil, inner)
+		rock:SetPoint("TOPLEFT", 1.6, -1.6)
+		rock:SetPoint("BOTTOMRIGHT", -1.6, 1.6)
+		turn = rounded(rock, 35)
+		local front = CreateFrame("Frame", nil, inner)
+		front:SetAllPoints(inner)
+		front:SetFrameLevel(rock:GetFrameLevel() + 1)
+		for _, t in ipairs(ring(front, 0.35, 7.9)) do Skin.dark(t, "unit", true) end
+		over = front
+	else
+		Skin.ground(inner, "unit")
+	end
+	local line = Skin.dark(over:CreateTexture(nil, "ARTWORK"), "unit", true)
+	line:SetWidth(2)
+	return function(right)
+		local straight, cut, way = right and "LEFT" or "RIGHT", right and "RIGHT" or "LEFT", right and 1 or -1
+		clip:ClearAllPoints()
+		clip:SetPoint("TOP" .. straight, small, "TOP" .. straight, 0, 8)
+		clip:SetPoint("BOTTOM" .. cut, small, "BOTTOM" .. cut, 8 * way, -8)
+		inner:ClearAllPoints()
+		if round then
+			inner:SetPoint("TOP" .. straight, small, "TOP" .. straight, -40 * way, 0)
+			inner:SetPoint("BOTTOM" .. cut, small, "BOTTOM" .. cut)
+			turn(right)
+		else -- (the metal is seen 3 above, half a unit beside and 1.5 below what it stands round)
+			inner:SetPoint("TOP" .. straight, small, "TOP" .. straight, -40 * way, -3)
+			inner:SetPoint("BOTTOM" .. cut, small, "BOTTOM" .. cut, (right and -0.5 or 3), 1.5)
+		end
+		line:ClearAllPoints()
+		line:SetPoint("TOP" .. straight, small, "TOP" .. straight)
+		line:SetPoint("BOTTOM" .. straight, small, "BOTTOM" .. straight)
+		Skin.slice(line, METAL, right and 6 / 110 or 10 / 110, right and 10 / 110 or 6 / 110, 0.4, 0.6)
+	end
+end
+
+-- The carved frame inside Forever's windows, round the same stone. It is made for light paper and very dark, so it is there
+-- twice, the second one adding its light to the first; it keeps its own colour in every theme. Round: that frame with its
+-- carved corners towards the edge of the screen, and the ring on the other side, as dark as it is.
+local CARVED = "common-insideframe"
+local BEND = 28.6 -- how much of the width the round corners have
+
+local carved
+function carved(frame, round)
+	if round then
+		local rock, near, far = CreateFrame("Frame", nil, frame), CreateFrame("Frame", nil, frame), CreateFrame("Frame", nil, frame)
+		rock:SetPoint("TOPLEFT", 2.6, -2.6)
+		rock:SetPoint("BOTTOMRIGHT", -2.6, 2.6)
+		local turn, whole = rounded(rock, 25.6), CreateFrame("Frame", nil, near)
+		for _, f in ipairs({ near, far }) do
+			f:SetFrameLevel(rock:GetFrameLevel() + 1)
+			f:SetClipsChildren(true)
+		end
+		whole:SetAllPoints(frame)
+		carved(whole)
+		whole.rock:Hide()
+		local bend = CreateFrame("Frame", nil, far)
+		bend:SetAllPoints(frame)
+		for _, t in ipairs(ring(bend, 0.25, 3)) do t:SetVertexColor(0.62, 0.55, 0.48) end -- (so its line goes on where the other's ends)
+		return function(right)
+			local cut, straight, way = right and "RIGHT" or "LEFT", right and "LEFT" or "RIGHT", right and 1 or -1
+			near:ClearAllPoints()
+			near:SetPoint("TOP" .. straight)
+			near:SetPoint("BOTTOM" .. cut, -BEND * way, 0)
+			far:ClearAllPoints()
+			far:SetPoint("TOP" .. cut, 6 * way, 6)
+			far:SetPoint("BOTTOM" .. cut, 6 * way, -6)
+			far:SetWidth(BEND + 6)
+			turn(right)
+		end
+	end
+	local rock = Skin.dark(frame:CreateTexture(nil, "BACKGROUND"), "unit", true)
+	frame.rock = rock
+	rock:SetTexture(Skin.ROCK, "REPEAT", "REPEAT")
+	rock:SetHorizTile(true)
+	rock:SetVertTile(true)
+	rock:SetPoint("TOPLEFT", 2.3, -2.3)
+	rock:SetPoint("BOTTOMRIGHT", -2.3, 2.3)
+	for i = 1, 2 do
+		for _, t in ipairs(edges(frame, CARVED, 31 / 107, 20.5, 0, i)) do
+			if i == 2 then t:SetBlendMode("ADD") end
+		end
+	end
+	return function() end -- the same on both sides
+end
+
+-- The game's own background of a party. It is drawn with two round corners on the left and two small ones on the right; turned:
+-- the other way round; square: the small ones on both sides. It keeps the game's colour in
+-- every theme: darker, the light line round it is gone, and what is left is a stain.
+local TILE = 36 -- (32 in the game, whose frames are not made smaller as ours are)
+-- The eight pieces beside each other in the picture of its border, each upright: from u1 to u2, and from v1 to v2. The two
+-- edges at the top and at the foot lie on their side. All four edges go on for as long as they have to.
+local LINE, FILL = "Interface\\CharacterFrame\\UI-Party-Border", "Interface\\CharacterFrame\\UI-Party-Background"
+local V1, V2 = 0.0625, 0.9375
+local ORDER = { "LEFT", "RIGHT", "TOP", "BOTTOM", "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
+
+local function background(frame, round)
+	local pieces, mirrored = {}, false
+	local function add(name, file)
+		local t = frame:CreateTexture(nil, "BACKGROUND")
+		t:SetTexture(file, "REPEAT", "REPEAT")
+		pieces[name] = t
+		return t
+	end
+	for _, name in ipairs(ORDER) do
+		local t = add(name, LINE)
+		if name:find("^TOP.") or name:find("^BOTTOM.") then
+			t:SetSize(TILE, TILE)
+			t:SetPoint(name)
+		elseif name == "LEFT" or name == "RIGHT" then
+			t:SetWidth(TILE)
+			t:SetPoint("TOP" .. name, 0, -TILE)
+			t:SetPoint("BOTTOM" .. name, 0, TILE)
+		else
+			t:SetHeight(TILE)
+			t:SetPoint(name .. "LEFT", TILE, 0)
+			t:SetPoint(name .. "RIGHT", -TILE, 0)
+		end
+	end
+	local fill = add("CENTER", FILL)
+	fill:SetPoint("TOPLEFT", TILE, -TILE)
+	fill:SetPoint("BOTTOMRIGHT", -TILE, TILE)
+
+	local function lay()
+		local wide, high = frame:GetWidth() / TILE - 2, frame:GetHeight() / TILE - 2
+		fill:SetTexCoord(0, wide, 0, high)
+		for i, name in ipairs(ORDER) do
+			-- the piece that is there: its own, or the other side's, turned round
+			local from, left, right = i, name:find("LEFT"), name:find("RIGHT")
+			if left and (mirrored or not round) then from = i + 1 elseif right and mirrored and round then from = i - 1 end
+			local u1, u2 = (from - 1) / 8 + 1 / 128, (from - 1) / 8 + 15 / 128
+			if from ~= i then u1, u2 = u2, u1 end
+			if name == "TOP" or name == "BOTTOM" then
+				pieces[name]:SetTexCoord(u1, V1 + wide, u2, V1 + wide, u1, V1, u2, V1)
+			else
+				local v2 = (name == "LEFT" or name == "RIGHT") and V1 + high or V2
+				pieces[name]:SetTexCoord(u1, u2, V1, v2)
+			end
+		end
+	end
+	frame:SetScript("OnSizeChanged", lay)
+	return function(right)
+		mirrored = right
+		lay()
+	end
+end
+
+-- out: how far each reaches past the frames at the setting 0: on the side of the edge of the screen, above, on the other side
+-- and below. What is seen of the frames ends a little inside of that; above there is the leader's crown. ring: its round one
+-- needs the ring.
+local GROUNDS = {
+	game = { make = background, out = { -3, 3, 3, -1 } },
+	metal = { make = metal, art = METAL, ring = true, out = { -4, 4, -1, -3 } },
+	carved = { make = carved, art = CARVED, ring = true, out = { -2, 6.5, 2, 0.5 } },
+	shadow = { make = shadow, out = { 7, 5, 9, 0 } },
+}
+
+-- The look that was picked, made when it is first seen; the others are hidden. right: its round side is on the right.
+local function look(ground, name, round, right)
+	local g = GROUNDS[name]
+	if not g or g.art and not Skin.atlas(g.art) or round and g.ring and not Skin.atlas(RING) then name = "game" end
+	local key = name .. (round and " round" or "")
+	local now = ground.looks[key]
+	if not now then
+		now = CreateFrame("Frame", nil, ground)
+		now:SetAllPoints(ground)
+		now.turn = GROUNDS[name].make(now, round)
+		ground.looks[key] = now
+	end
+	for _, other in pairs(ground.looks) do other:SetShown(other == now) end
+	if now.right ~= right then
+		now.right = right
+		now.turn(right)
+	end
+	return GROUNDS[name].out
+end
+
 local function stone()
 	if not box then return end
 	local ground, last = box.ground, nil
@@ -570,11 +992,16 @@ local function stone()
 	on = ok and on and last and true or false
 	ground:SetShown(on)
 	if not on then return end
-	local _, _, _, down = ns.HealthBar.rooms("party") -- (a taller mana bar reaches below the frame)
-	ground:SetAlpha(config().partyStoneAlpha)
+	local cfg = config()
+	local shape, room = cfg.partyStoneShape, cfg.partyStoneRoom
+	local portraits = shape == "game" -- (they are on the left in every frame, wherever the party stands)
+	local out = look(ground, cfg.partyStone, shape ~= "square", not portraits and box.right)
+	local near, far = portraits and out[3] or out[1], out[3]
+	local left, right = box.right and near or far, box.right and far or near
+	ground:SetAlpha(cfg.partyStoneAlpha)
 	ground:ClearAllPoints()
-	ground:SetPoint("TOPLEFT", box, "TOPLEFT", -AROUND, AROUND)
-	ground:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", AROUND, -AROUND - down)
+	ground:SetPoint("TOPLEFT", box, "TOPLEFT", -left - room, out[2] + room)
+	ground:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", right + room, -out[4] - room - box.below)
 end
 
 -- Outside a fight only: all of this is protected.
@@ -598,7 +1025,7 @@ local function arrange()
 		box:SetFrameStrata("LOW")
 		box.ground = CreateFrame("Frame", nil, box)
 		box.ground:SetFrameStrata("BACKGROUND")
-		Skin.ground(box.ground, "unit")
+		box.ground.looks = {}
 		for i = 1, 4 do
 			members[i] = build(i)
 			members[i].button:HookScript("OnShow", function()
