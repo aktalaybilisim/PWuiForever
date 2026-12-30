@@ -15,7 +15,7 @@ local Window = {}
 ns.Window = Window
 local Skin = ns.Skin
 
-local W, H = 610, 520
+local W, H = 610, 540
 local PAGE_W = W - 2 * 12 - 2 * 10 -- inside the inset, with 10 px left free around it
 local SECOND = 284                 -- where the second column begins
 local ROW, HEAD, GAP = 26, 18, 10  -- a line, a heading, what is free over a heading

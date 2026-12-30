@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **No addon counter under the calendar:** the game's number there opens a list of the same addons as the bag at the
+  minimap's edge, so it is hidden while the bag is there. To have it back, untick *Hide the game's addon counter* on the
+  Minimap page.
+
 ## 0.1.3
 
 - **Themes for the portrait,** for you, your target, your focus and your party: *Joined* (new, and on by default), *Square*,

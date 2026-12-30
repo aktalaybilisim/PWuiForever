@@ -11,6 +11,7 @@ local ADDON, ns = ...
 -- and one its addon hides is not in the box either. Everything it had (its place, its drag) is kept and given back when
 -- the box is turned off. A button at the minimap's edge opens and closes it, and a click anywhere else or Esc closes it too
 -- unless the player wants it to stay (`mapBoxAway`). It hangs from that button until it is dragged somewhere else in Edit Mode.
+-- While that button is there the game's own list of addons, the number under the calendar, is not (`mapHideList`).
 local Skin = ns.Skin
 local path = Skin.path
 
@@ -386,6 +387,21 @@ local function escapes(on)
 	if on then table.insert(UISpecialFrames, "PWuiForeverMinimapBox") end
 end
 
+-- The game's list of addons: a number under the calendar that opens a menu with much the same addons. The game shows it anew
+-- whenever an addon joins the list; UpdateDisplay is also what gives it back, if there is anything in it.
+local listGone = false
+local function gameList()
+	local f = path(AddonCompartmentFrame)
+	if not f or type(f.UpdateDisplay) ~= "function" then return end
+	if opener and opener:IsShown() and ns.db.mapHideList then
+		listGone = true
+		f:Hide()
+	elseif listGone then
+		listGone = false
+		f:UpdateDisplay()
+	end
+end
+
 local function lay()
 	if not box then return end
 	local db = ns.db
@@ -416,6 +432,7 @@ local function lay()
 	hang()
 	opener.count = count
 	opener:SetShown(db.mapBox and count > 0)
+	gameList()
 	box:SetShown(db.mapBox and (editing or db.mapBoxOpen and count > 0))
 	if db.mapBoxOpen then opener:LockHighlight() else opener:UnlockHighlight() end
 	escapes(db.mapBox and db.mapBoxAway and not editing)
@@ -617,6 +634,8 @@ local function setup()
 	Skin.dark(path(MinimapCluster, "ZoneTextButton", "StateTexture"), "hud")
 	Skin.dark(path(MinimapCluster, "Tracking", "Button", "StateTexture"), "hud")
 	Skin.dark(path(AddonCompartmentFrame, "StateTexture"), "hud")
+	local list = path(AddonCompartmentFrame)
+	if list and type(list.UpdateDisplay) == "function" then hooksecurefunc(list, "UpdateDisplay", gameList) end
 	Skin.dark(path(GameTimeFrame, "StateTexture"), "hud", nil, true) -- the calendar: it has to be read
 	for _, name in ipairs({ "ZoomIn", "ZoomOut" }) do
 		local b = path(Minimap, name)

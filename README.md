@@ -170,7 +170,8 @@ You, your target, your focus, the target of each, your pet and your party have t
   ring, a studded one, a thin one, the classic square one, the pirate one, or none. All of them follow the theme.
 - **The icons of addons in one box:** the bag at the minimap's edge opens it; a click anywhere else, or Esc, closes it (or
   it stays open, if you like). Icons in a row, size, gap and the background behind them are yours to set, and the box is
-  moved in Edit Mode. Turned off, every icon is back at the edge.
+  moved in Edit Mode. The game's own addon counter under the calendar is hidden meanwhile (a box brings it back). Turned off,
+  every icon is back at the edge.
 
 ### Buffs
 

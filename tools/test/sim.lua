@@ -891,7 +891,10 @@ MinimapCluster.SetEditModeScale = function(self, k)
 	self.DielFrame:SetPoint("CENTER", self.MinimapContainer, "CENTER", 55 * k, 86 * k)
 end
 GameTimeFrame = { StateTexture = tex() }
-AddonCompartmentFrame = { StateTexture = tex() }
+AddonCompartmentFrame = frameStub("AddonCompartmentFrame")
+AddonCompartmentFrame.StateTexture = tex()
+AddonCompartmentFrame.registeredAddons = { {} }
+AddonCompartmentFrame.UpdateDisplay = function(self) self:SetShown(#self.registeredAddons > 0) end
 
 -- ---------------------------------------------------------------------------------------------
 -- Load the addon like the game: every file gets (addon name, shared namespace table)
@@ -3522,6 +3525,8 @@ tick("Background behind the icons", false)
 expect(db.mapBoxStone == false and solid.less._enabled == false, "without a ground there is nothing to make clearer")
 tick("A click elsewhere closes it", false)
 expect(db.mapBoxAway == false, "the box can stay open")
+tick("Hide the game's addon counter", false)
+expect(db.mapHideList == false and AddonCompartmentFrame:IsShown(), "the game's counter can be had back here")
 PWuiForeverMinimapBoxButton._OnClick(PWuiForeverMinimapBoxButton, "LeftButton")
 expect(db.mapBoxOpen == true and PWuiForeverMinimapBox:IsShown(), "the bag opens it")
 tick("Gather the icons in a box", false)
@@ -3644,6 +3649,33 @@ do
 	expect(theBox:IsShown() and db.mapBoxOpen == true, "a click opens it")
 	expect(near(libs, "CENTER", theBox, 22.5, -22.5) and near(mine, "CENTER", theBox, 56.5, -22.5) and near(round, "CENTER", theBox, 90.5, -22.5)
 		and theBox._size[1] == 14 + 3 * 34 - 3 and theBox._size[2] == 45, "side by side, by their names, and the box as big as they are")
+	do -- the game's own list of addons, under the calendar
+		local list = AddonCompartmentFrame
+		expect(not list:IsShown(), "the game's list of addons is not there beside the box")
+		list.registeredAddons[2] = {}
+		list:UpdateDisplay()
+		expect(not list:IsShown(), "nor when another addon joins it")
+		ns.set("mapHideList", false)
+		expect(list:IsShown(), "it can be had back")
+		ns.set("mapHideList", true)
+		expect(not list:IsShown(), "and be gone again")
+		ns.set("mapBox", false)
+		expect(list:IsShown(), "without the box the game has it as before")
+		ns.set("mapBox", true)
+		expect(not list:IsShown(), "with it, not")
+		for _, f in ipairs({ round, libs, mine }) do f:Hide() end
+		runTimers()
+		expect(not bag:IsShown() and list:IsShown(), "nothing in the box, so no bag either: the list is there")
+		for _, f in ipairs({ round, libs, mine }) do f:Show() end
+		runTimers()
+		expect(bag:IsShown() and not list:IsShown(), "and gone when the bag is back")
+		list.registeredAddons = {}
+		ns.set("mapHideList", false)
+		expect(not list:IsShown(), "an empty list is not brought up")
+		ns.set("mapHideList", true)
+		bag._OnClick(bag, "LeftButton") -- (it closed when there was no box)
+		expect(theBox:IsShown() and db.mapBoxOpen == true, "the box opens as before")
+	end
 	ns.set("mapBoxRow", 2)
 	expect(near(round, "CENTER", theBox, 22.5, -56.5) and theBox._size[1] == 79 and theBox._size[2] == 79, "two in a row: the third below")
 	libs:SetPoint("CENTER", Minimap, "CENTER", 0, 105)

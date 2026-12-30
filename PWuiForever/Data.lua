@@ -389,6 +389,7 @@ ns.DEFAULTS = {
 	mapBox = true,          -- the buttons of addons at its edge are in one box (how it looks: ns.MAP_OPTIONS)
 	mapBoxOpen = false,     -- is that box open
 	mapBoxAway = true,      -- a click anywhere else, or Esc, closes it
+	mapHideList = true,     -- the game's own list of addons (the number under the calendar) is not shown beside the box
 	mapBoxAngle = 215,      -- where on the edge its button is
 	mapBoxPlaces = {},      -- where it was dragged to, for each layout of Edit Mode: name = { point, x, y }
 	rollPlaces = {},        -- the same of the windows of a loot roll
@@ -517,6 +518,9 @@ ns.SETTINGS = {
 	{ key = "mapBoxAway", kind = "check", needs = function(db) return db.mapBox end, text = { "Dışına tıklayınca kapansın", "A click elsewhere closes it" },
 		tip = { "Kutunun dışında bir yere tıklayınca ya da Esc'e basınca kutu kapanır. Kapalıyken yalnızca çanta kapatır.",
 			"The box closes when you click anywhere outside it, or press Esc. Off, only the bag closes it." } },
+	{ key = "mapHideList", kind = "check", needs = function(db) return db.mapBox end, text = { "Oyunun addon sayacını gizle", "Hide the game's addon counter" },
+		tip = { "Takvimin altındaki sayı: tıklayınca addon listesi açılır. Kutu varken gerekmez. Minimap düğmesi olmayan bir addon yalnızca o listede olabilir.",
+			"The number under the calendar, which opens a list of addons. With the box you do not need it. An addon without a minimap button may be in that list only." } },
 
 	{ page = "general", head = { "Buff'lar ve deneyim", "Buffs and experience" } },
 	{ key = "auraBorders", kind = "check", text = { "Buff'lara düğme çerçevesi", "Buffs in a button's frame" },

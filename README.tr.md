@@ -170,7 +170,8 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
   perçinli, ince, klasik kare, korsan ya da çerçevesiz. Hepsi temaya uyar.
 - **Addon'ların simgeleri tek kutuda:** minimap'in kenarındaki çanta kutuyu açar; başka bir yere tıklayınca ya da Esc'e
   basınca kapanır (istersen açık kalır). Bir sıradaki simge sayısını, boyutu, aralığı ve arkalarındaki zemini sen ayarlarsın;
-  kutu Düzenleme Modu'nda taşınır. Özelliği kapatınca her simge kenara döner.
+  kutu Düzenleme Modu'nda taşınır. Oyunun takvimin altındaki addon sayacı bu sırada gizlenir (bir kutu geri getirir).
+  Özelliği kapatınca her simge kenara döner.
 
 ### Buff'lar
 
