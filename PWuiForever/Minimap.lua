@@ -5,7 +5,7 @@ local ADDON, ns = ...
 --
 -- Square: the game's own minimap with another mask, in one of a few frames (FRAMES): like the action buttons', in the metal
 -- of the round one's ring, and so on. The ring is only faded, so "Round" gives back what the game had. GetMinimapShape()
--- tells other addons where the edge is now.
+-- tells other addons where the edge is now. "Large" is a square one that takes in the header (see arrange).
 --
 -- The box: a button of an addon is lent to it, not copied: it stays that addon's button, with its clicks and its tooltip,
 -- and one its addon hides is not in the box either. Everything it had (its place, its drag) is kept and given back when
@@ -21,7 +21,10 @@ ns.Minimap = Map
 local EDGE = "UI-HUD-ActionBar-Frame"
 local ICON, PAD = 31, 7 -- how big a minimap button is, and what is free round them in the box
 
-local squared = false
+local squared, large = false, false
+local listGone = false -- is the game's list of addons hidden (see gameList)
+local box, opener      -- the box and its button
+local soon, put, placeOpener
 
 -- ---------------------------------------------------------------------------------------------
 -- The shape
@@ -29,20 +32,37 @@ local squared = false
 local ROUND_MASK, SQUARE_MASK = "ui-hud-minimap-frame-generic-mask", "Interface\\Buttons\\WHITE8X8"
 -- Where the pieces on the game's ring stand on a square one, from the middle of the minimap (198 x 198).
 local ZOOM = { ZoomIn = { 102, -78 }, ZoomOut = { 78, -102 }, ZoomHitArea = { 88, -88 } }
+local ZOOM_LARGE = { ZoomIn = { 86, -70 }, ZoomOut = { 86, -87 }, ZoomHitArea = { 86, -79 } } -- inside, one over the other
 local SUN = { 99, 88 }
+local SUN_SIZE = 0.75 -- of the game's, on a square one: as big as the buttons at the edge
+local SUN_R = 18 * SUN_SIZE -- how far it reaches from its middle, in the header's units: it is as big at every size of the map
 
 local frame       -- our frame round the square minimap
-local homes = {}  -- the zoom buttons' own places; homes.sun: the day and night picture's
+local homes = {}  -- the places the game gave what we move, by name; homes.sun: the day and night picture's
+
+-- The header is the zone, the clock and the calendar, with the magnifier. In the units of MinimapCluster, which are its own:
+local HEADER, HEADER_WIDE, FREE = 23, 196, 3 -- how high and wide it is, and what is free between it and the map
+local LETTER = 25                            -- how high the letter is, that hangs under the magnifier of a large one
+local METAL = 7                              -- how far the metal of a square frame reaches past the map, in the map's units
+local under = false                          -- is it under the map (a box of Edit Mode's)
+
+-- How large the map is drawn beside the header: Edit Mode's size is the scale of its container, that of a large one its own.
+local function drawnAt()
+	local container = path(MinimapCluster, "MinimapContainer")
+	return (container and container:GetScale() or 1) * Minimap:GetScale()
+end
 
 -- The frames there are for a square one: pictures of the game's, cut into corners and sides. size: how large the whole
 -- picture is drawn, in the minimap's units; corner, side: how much of that they are; out: how far the picture's edge lies
 -- outside the map, so that its metal lies on the map's edge. What is inside the metal is left out: that is where the map is.
+-- line: how far outside the map the middle of the metal runs, on the left (and at the top) and at the foot, as measured in
+-- the pictures.
 local FRAMES = {
-	ring = { atlas = "heavybronze-frame-basic", size = 92, corner = 24, side = 22, out = 13.5 }, -- the metal of the ring, as thick
-	diamond = { atlas = "UI-DiamondDialogBox-Border", size = 84, corner = 20, side = 17, out = 10 },
-	bar = { atlas = EDGE, size = 55, corner = 9, side = 6, out = 6 },
-	classic = { file = "Interface\\Buttons\\UI-Quickslot2", size = 100, corner = 28, side = 25, out = 22 },
-	plunder = { atlas = "plunderstorm-actionbar-slot-border", size = 110, corner = 28, side = 24, out = 18.5 },
+	ring = { atlas = "heavybronze-frame-basic", size = 92, corner = 24, side = 22, out = 13.5, line = { 0.3, 1.1 } }, -- the metal of the ring, as thick
+	diamond = { atlas = "UI-DiamondDialogBox-Border", size = 84, corner = 20, side = 17, out = 10, line = { -0.5, -0.2 } },
+	bar = { atlas = EDGE, size = 55, corner = 9, side = 6, out = 6, line = { 2, 2.2 } },
+	classic = { file = "Interface\\Buttons\\UI-Quickslot2", size = 100, corner = 28, side = 25, out = 22, line = { 0.9, -0.7 } },
+	plunder = { atlas = "plunderstorm-actionbar-slot-border", size = 110, corner = 28, side = 24, out = 18.5, line = { 1.5, 1.5 } },
 }
 -- "match": the frame that goes with the one of the action buttons. Theirs of the game goes with the game's ring.
 local MATCH = { game = "ring", classic = "classic", plunder = "plunder", none = "none" }
@@ -107,7 +127,8 @@ local function dressed()
 	if frame then frame.dress(squared and Map.frameOf(ns.db.mapFrame) or nil, 1) end
 end
 
--- The game's picture of day and night. It is as big at every size of the minimap: its own units go the other way.
+-- The game's picture of day and night, smaller on a square map. It is as big at every size of the minimap: its own units go the
+-- other way.
 local function sun()
 	local f, container = path(MinimapCluster, "DielFrame"), path(MinimapCluster, "MinimapContainer")
 	if not f or not container then return end
@@ -117,25 +138,144 @@ local function sun()
 		if not x then return end
 		homes.sun = { x / k, y / k }
 	end
-	local at = squared and SUN or homes.sun
+	local x, y = homes.sun[1] * k, homes.sun[2] * k
+	local size = squared and SUN_SIZE or 1
+	if squared then
+		local s, r = drawnAt(), f:GetSize() / 2 * size
+		x, y = SUN[1] * s, SUN[2] * s
+		if large then -- on the left corner that is away from the header: its middle is where the metal of the two sides meets
+			local style = FRAMES[Map.frameOf(ns.db.mapFrame)]
+			local left, foot = unpack(style and style.line or { 0, 0 })
+			x, y = -(99 + left) * s, under and (99 + left) * s or -(99 + foot) * s
+		elseif listGone and not under then -- not up into the calendar
+			y = math.min(y, (99 + METAL) * s + FREE - 1 - r)
+		end
+	end
+	f:SetScale(size / k)
 	f:ClearAllPoints()
-	f:SetPoint("CENTER", container, "CENTER", at[1] * k, at[2] * k)
+	f:SetPoint("CENTER", container, "CENTER", x / size, y / size)
 end
 
 local function zoom()
-	for name, at in pairs(ZOOM) do
+	local lift = large and under and (HEADER + FREE) / drawnAt() or 0
+	for name, at in pairs(large and ZOOM_LARGE or ZOOM) do
 		local f = path(Minimap, name)
 		if f then
 			homes[name] = homes[name] or { f:GetPoint(1) }
 			if squared then
 				f:ClearAllPoints()
-				f:SetPoint("CENTER", Minimap, "CENTER", at[1], at[2])
+				f:SetPoint("CENTER", Minimap, "CENTER", at[1], at[2] + lift)
 			elseif homes[name][1] then
 				f:ClearAllPoints()
 				f:SetPoint(unpack(homes[name], 1, 5))
 			end
 		end
 	end
+end
+
+-- The game shows "+" and "-" only while the mouse is on the map. On a large one they are always there, a little paler then.
+local PALE = 0.7
+local zoomHooked = false
+local function showZoom()
+	for _, name in ipairs({ "ZoomIn", "ZoomOut" }) do
+		local b = path(Minimap, name)
+		if b then
+			if large and not zoomHooked then
+				hooksecurefunc(b, "Show", function(self) if large then Skin.fade(self, false) end end)
+				hooksecurefunc(b, "Hide", function(self)
+					if not large then return end
+					self:Show()
+					Skin.fade(self, PALE)
+				end)
+			end
+			if large then
+				b:Show()
+				Skin.fade(b, not Minimap:IsMouseOver() and PALE)
+			else
+				Skin.fade(b, false)
+				if not Minimap:IsMouseOver() then b:Hide() end
+			end
+		end
+	end
+	zoomHooked = zoomHooked or large
+end
+
+-- Where a square one stands. The game leaves room between the header and the map: for its ring, whose picture is higher than
+-- the map, and for the number of addons. With no ring, and that number gone, the map goes up to the header. A large one takes
+-- the header's room as well: from the header's top down to where the ring ended, with the header inside, at its edge.
+--
+-- The game's container of the map is made as big as the map with its metal: it hangs where it hung, and MinimapCluster, which
+-- is as big as what is in it, stays on the screen. Its Layout() is not called for that: what we write there would be in the
+-- way of Edit Mode. The size it would come to is set instead.
+local own -- the size the game gave the container; nil: it was never touched
+local PLACED = { "MinimapContainer", "ZoneTextButton", "IndicatorFrame" }
+
+local function remember() -- right after the game has put them there
+	for _, name in ipairs(PLACED) do
+		local f = path(MinimapCluster, name)
+		homes[name] = f and { f:GetPoint(1) } or nil
+	end
+	under = homes.MinimapContainer[1] == "BOTTOM"
+end
+
+local function hang(f, ...)
+	if not f then return end
+	f:ClearAllPoints()
+	f:SetPoint(...)
+end
+
+local function over(f, level) -- the header lies on the map, not under it
+	if type(f) == "table" and f.SetFrameLevel and f:GetFrameLevel() < level then f:SetFrameLevel(level) end
+end
+
+local function arrange()
+	local cluster = MinimapCluster
+	local container, zone, letter = path(cluster, "MinimapContainer"), path(cluster, "ZoneTextButton"), path(cluster, "IndicatorFrame")
+	if not (container and zone) or not (squared or own) then return end
+	if InCombatLockdown() and cluster:IsProtected() then return ns.afterCombat(arrange) end
+	if not own then
+		own = { container:GetSize() }
+		remember()
+	end
+	local k, half = container:GetScale(), Minimap:GetWidth() / 2 + METAL
+	local point, up = under and "BOTTOM" or "TOP", under and 1 or -1
+	local scale, w, h, rest = 1, own[1], own[2], under and 22 or 30 -- rest: what of the header is not beside the container
+	if large then
+		scale = math.max(30 + k * (own[2] / 2 + half), HEADER_WIDE + 2 * METAL) / (2 * half) / k
+		w, h, rest = 2 * half * scale, 2 * half * scale, 0
+	elseif squared and listGone then
+		w, h = 2 * half, 2 * half + up * 2 * (30 - HEADER - FREE) / k
+	end
+	for _, name in ipairs(PLACED) do
+		if homes[name] then hang(path(cluster, name), unpack(homes[name], 1, 5)) end
+	end
+	Minimap:SetScale(scale)
+	container:SetSize(w, h)
+	if large then
+		hang(container, point, cluster, point, 10 / k, 0)
+		hang(zone, point, container, point, 0, up * (METAL * k * scale + FREE))
+		local magnifier = path(cluster, "Tracking", "Button")
+		if magnifier then hang(letter, point, magnifier, under and "TOP" or "BOTTOM", 0, up) end
+	end
+	if squared then
+		local level = Minimap:GetFrameLevel() + (large and 20 or 3) -- (the pins of map addons go up to 12 over the map)
+		over(path(cluster, "Tracking"), level)
+		over(letter, level)
+		over(zone, level)
+		over(GameTimeFrame, level)
+		over(AddonCompartmentFrame, level)
+		over(TimeManagerClockButton, zone:GetFrameLevel() + 1)
+	end
+	if large then
+		over(path(Minimap, "ZoomIn"), Minimap:GetFrameLevel() + 20)
+		over(path(Minimap, "ZoomOut"), Minimap:GetFrameLevel() + 20)
+	end
+	zoom()
+	showZoom()
+	sun()
+	cluster:SetSize(math.max(w * k, HEADER_WIDE - 8) + 20, h * k + rest)
+	if opener then placeOpener() end
+	ns.Auras.beside()
 end
 
 -- The drawn map the game puts over the minimap in some dungeons has a mask of its own.
@@ -166,12 +306,14 @@ end
 
 -- Returns true when the shape is another one now.
 local function reshape()
-	local want = ns.db.mapShape == "square" and Skin.atlas(EDGE)
-	if want == squared then
+	local shape = Skin.atlas(EDGE) and ns.db.mapShape or "round"
+	local want, big = shape ~= "round", shape == "large"
+	if want == squared and big == large then
 		dressed() -- (another frame, maybe)
+		if large then sun() end
 		return false
 	end
-	squared = want
+	squared, large = want, big
 	if want and not frame then
 		frame = Map.border(Minimap, Minimap)
 		frame.ignoreInLayout = true
@@ -182,8 +324,7 @@ local function reshape()
 	Skin.fade(MinimapCompassTexture, squared)
 	Skin.fade(MinimapCompassTextureUnderlay, squared)
 	mask()
-	zoom()
-	sun()
+	arrange()
 	drawn()
 	return true
 end
@@ -194,16 +335,40 @@ end
 local known = setmetatable({}, { __mode = "k" }) -- the button of an addon -> its name
 local held = {}                                  -- the ones in the box -> what they had before
 local hooked = setmetatable({}, { __mode = "k" })
-local box, opener
-local soon, put
 
--- Where on the minimap's edge an angle is.
+-- How far out the buttons at the side of a large one stand at its header, so that they are beside it.
+local function atHeader(w) return math.max(w, HEADER_WIDE / 2 / drawnAt() + ICON / 2) end
+
+-- What a square minimap takes of the screen with the buttons that can stand at its sides, wherever they are now: left, right,
+-- top and bottom in the screen's own pixels. nil: a round one, the game has room for that.
+function Map.taken()
+	if not squared then return end
+	local left, bottom, w, h = Minimap:GetRect()
+	if type(left) ~= "number" or ns.secret(left) then return end
+	local k, far = Minimap:GetEffectiveScale(), w / 2 + 6
+	far = (large and atHeader(far) or far) + ICON / 2 + FREE - w / 2
+	return (left - far) * k, (left + w + far) * k, (bottom + h + METAL) * k, (bottom - METAL) * k
+end
+
+-- Where on the minimap's edge an angle is. At a large one it is never on the header, the letter or the sun, but beside them: up
+-- the side it goes to the corner, as far out there as the header needs.
 local function edge(angle)
 	local x, y = math.cos(math.rad(angle)), math.sin(math.rad(angle))
 	local w, h = Minimap:GetWidth() / 2 + 6, Minimap:GetHeight() / 2 + 6
 	if not squared then return x * w, y * h end
 	x = math.max(-w, math.min(x * (w * math.sqrt(2) - 10), w))
 	y = math.max(-h, math.min(y * (h * math.sqrt(2) - 10), h))
+	if large then
+		local s, up = drawnAt(), under and -1 or 1 -- (reckoned as if the header was at the top)
+		local free, clear = 99 - (HEADER + FREE + LETTER) / s - ICON / 2, 99 - SUN_R / s - ICON / 2
+		y = y * up
+		if y > free then
+			x = x < 0 and -atHeader(w) or atHeader(w)
+		elseif x < -clear and y < -clear then
+			if x < y then x, y = -w, -clear else x, y = -clear, -h end
+		end
+		y = y * up
+	end
 	return x, y
 end
 
@@ -237,8 +402,10 @@ local function hook(f)
 	-- Its addon puts it at the minimap's edge again: back to its place in the box.
 	hooksecurefunc(f, "SetPoint", function(self) if held[self] then put(self) end end)
 	hooksecurefunc(f, "SetParent", function(self, parent)
-		if held[self] and parent ~= box then -- somebody else took it: it is theirs now
+		local was = held[self]
+		if was and parent ~= box then -- somebody else took it: it is theirs now
 			held[self] = nil
+			if was.start and not self:GetScript("OnDragStart") then self:SetScript("OnDragStart", was.start) end
 			soon()
 		end
 	end)
@@ -294,11 +461,13 @@ local function parents()
 end
 
 local function scan()
+	local more = false
 	for _, parent in ipairs(parents()) do
 		for _, f in ipairs({ parent:GetChildren() }) do
 			local name = not known[f] and named(f)
 			if name then
 				known[f] = name
+				more = true
 				ring(f)
 			end
 		end
@@ -314,6 +483,53 @@ local function scan()
 	end
 	table.sort(new)
 	for _, name in ipairs(new) do order[#order + 1] = name end
+	return more
+end
+
+-- On the large one the header and the sun have a part of the edge, and what belongs there would all stand on the next free spot,
+-- one on the other (their addons know a square, but not those two): each goes on along the edge until it lies on none.
+local asked = {} -- button -> { x, y, angle }: where we put it, and the angle its addon had it at
+local function angleOf(f)
+	local point, on, onPoint, x, y = f:GetPoint(1)
+	if point ~= "CENTER" or on ~= Minimap or onPoint ~= "CENTER" or (x == 0 and y == 0) then return end
+	local was = asked[f]
+	if was and math.abs(x - was[1]) < 0.1 and math.abs(y - was[2]) < 0.1 then return was[3] end
+	return math.deg(math.atan2(y, x))
+end
+
+local function apart()
+	if not large then return end
+	local list, taken = {}, {}
+	for f, name in pairs(known) do
+		local angle = not held[f] and angleOf(f)
+		if angle then list[#list + 1] = { f = f, name = name, angle = angle, shown = f:IsShown() and 0 or 1 } end
+	end
+	table.sort(list, function(a, b)
+		if a.shown ~= b.shown then return a.shown < b.shown end
+		return a.name < b.name
+	end)
+	for _, one in ipairs(list) do
+		local x, y
+		for step = 0, 180, 3 do
+			for side = 1, -1, -2 do
+				local toX, toY = edge(one.angle + step * side)
+				local free = true
+				for _, t in ipairs(taken) do
+					if math.abs(t[1] - toX) < ICON - 1 and math.abs(t[2] - toY) < ICON - 1 then free = false end
+				end
+				if free then
+					x, y = toX, toY
+					break
+				end
+			end
+			if x then break end
+		end
+		if not x then x, y = edge(one.angle) end -- (more of them than there is room)
+		if one.shown == 0 then taken[#taken + 1] = { x, y } end
+		one.f:ClearAllPoints()
+		one.f:SetPoint("CENTER", Minimap, "CENTER", x, y)
+		asked[one.f] = { x, y, one.angle }
+	end
 end
 
 -- The shape changed, or buttons came back from the box: the ones at the edge go where the edge is now. Our addons' follow the
@@ -332,10 +548,14 @@ local function settle()
 		end
 		local _, _, _, x, y = f:GetPoint(1)
 		if x == p[4] and y == p[5] and p[1] == "CENTER" and p[2] == Minimap and p[3] == "CENTER" and (x ~= 0 or y ~= 0) then
+			local angle = angleOf(f)
+			local toX, toY = edge(angle)
 			f:ClearAllPoints()
-			f:SetPoint("CENTER", Minimap, "CENTER", edge(math.deg(math.atan2(y, x))))
+			f:SetPoint("CENTER", Minimap, "CENTER", toX, toY)
+			asked[f] = { toX, toY, angle }
 		end
 	end
+	apart()
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -351,7 +571,7 @@ local function place()
 end
 
 -- Puts the box where it was dragged to in this layout of Edit Mode, else beside its button, on the side with more room.
-local function hang(atButton)
+local function hangBox(atButton)
 	local at, s = not atButton and place(), box:GetScale()
 	box:ClearAllPoints()
 	if at then
@@ -388,18 +608,19 @@ local function escapes(on)
 end
 
 -- The game's list of addons: a number under the calendar that opens a menu with much the same addons. The game shows it anew
--- whenever an addon joins the list; UpdateDisplay is also what gives it back, if there is anything in it.
-local listGone = false
+-- whenever an addon joins the list; UpdateDisplay is also what gives it back, if there is anything in it. A square map takes
+-- the room it leaves.
 local function gameList()
 	local f = path(AddonCompartmentFrame)
 	if not f or type(f.UpdateDisplay) ~= "function" then return end
-	if opener and opener:IsShown() and ns.db.mapHideList then
-		listGone = true
+	local was = listGone
+	listGone = opener and opener:IsShown() and ns.db.mapHideList or false
+	if listGone then
 		f:Hide()
-	elseif listGone then
-		listGone = false
+	elseif was then
 		f:UpdateDisplay()
 	end
+	if was ~= listGone then arrange() end
 end
 
 local function lay()
@@ -426,10 +647,10 @@ local function lay()
 	box.ground:SetAlpha(db.mapBoxAlpha)
 	local editing = lem ~= nil and lem:IsInEditMode()
 	if editing then
-		hang(true)
+		hangBox(true)
 		home.x, home.y = box:GetLeft() or 0, box:GetBottom() or 0
 	end
-	hang()
+	hangBox()
 	opener.count = count
 	opener:SetShown(db.mapBox and count > 0)
 	gameList()
@@ -440,7 +661,7 @@ end
 
 -- A click somewhere else closes the box. Not one on our settings, where its look is picked, nor on a menu that a button in it
 -- has opened: closed at the press of the mouse, the menu would never get the click.
-local function over(f) return type(f) == "table" and f:IsShown() and f:IsMouseOver() end
+local function pointed(f) return type(f) == "table" and f:IsShown() and f:IsMouseOver() end
 
 local function onMenu()
 	for _, f in ipairs(type(GetMouseFoci) == "function" and GetMouseFoci() or {}) do
@@ -452,13 +673,13 @@ end
 local function elsewhere()
 	local db = ns.db
 	if not (db and box and box:IsShown() and db.mapBoxOpen and db.mapBoxAway) or lem and lem:IsInEditMode() then return end
-	if over(box) or over(opener) or over(PWuiForeverWindow) or onMenu() then return end
+	if pointed(box) or pointed(opener) or pointed(PWuiForeverWindow) or onMenu() then return end
 	db.mapBoxOpen = false
 	lay()
 	if ns.Window then ns.Window.refresh() end
 end
 
-local function placeOpener()
+function placeOpener()
 	opener:ClearAllPoints()
 	opener:SetPoint("CENTER", Minimap, "CENTER", edge(ns.db.mapBoxAngle))
 end
@@ -475,6 +696,7 @@ end
 local function newOpener()
 	local b = CreateFrame("Button", "PWuiForeverMinimapBoxButton", Minimap)
 	b:SetSize(ICON, ICON)
+	b:SetClampedToScreen(true) -- (the corners of a large map are at the edge of the screen)
 	b:SetFrameStrata("MEDIUM")
 	b:SetFrameLevel(8)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -531,7 +753,7 @@ local function dropped(_, layout, point, x, y)
 	local left, bottom, s = box:GetLeft(), box:GetBottom(), box:GetScale()
 	if left and bottom and math.abs(left - home.x) < 0.5 and math.abs(bottom - home.y) < 0.5 then
 		ns.db.mapBoxPlaces[layout] = nil -- back where it hangs from its button
-		hang()
+		hangBox()
 	else
 		ns.db.mapBoxPlaces[layout] = { point = point, x = x * s, y = y * s }
 	end
@@ -545,7 +767,10 @@ local function toEditMode()
 	local name = ns.T(ns.L("Minimap simgeleri", "Minimap icons"))
 	lem:AddFrame(box, dropped, home, "PWui · " .. name)
 	lem:AddFrameSettings(box, mode.settings("map", ns.MAP_OPTIONS, function(_, key) return ns.get(key) end,
-		function(_, key, value) ns.set(key, value) end, function() return ns.db end))
+		function(_, key, value)
+			ns.set(key, value)
+			if ns.Window then ns.Window.refresh() end
+		end, function() return ns.db end))
 	if lem.AddFrameSettingsButtons then
 		lem:AddFrameSettingsButtons(box, { { text = ns.T(ns.L("PWui: minimap ayarları", "PWui: minimap settings")),
 			click = function() ns.Window.show("minimap") end } })
@@ -586,7 +811,7 @@ end
 
 -- Every button is where the settings say: in the box, or at the edge of the minimap.
 local function gather()
-	scan()
+	local more = scan()
 	if ns.db.mapBox then
 		if not box then build() end
 		for f in pairs(known) do
@@ -601,6 +826,8 @@ local function gather()
 	elseif next(held) then
 		for f in pairs(held) do giveBack(f) end
 		settle()
+	elseif more then
+		apart()
 	end
 	lay()
 end
@@ -637,10 +864,7 @@ local function setup()
 	local list = path(AddonCompartmentFrame)
 	if list and type(list.UpdateDisplay) == "function" then hooksecurefunc(list, "UpdateDisplay", gameList) end
 	Skin.dark(path(GameTimeFrame, "StateTexture"), "hud", nil, true) -- the calendar: it has to be read
-	for _, name in ipairs({ "ZoomIn", "ZoomOut" }) do
-		local b = path(Minimap, name)
-		if b and b.GetNormalTexture then Skin.dark(b:GetNormalTexture(), "hud") end
-	end
+	-- ("+" and "-" stay as the game has them: dark, they would not be seen on the map.)
 	local day = path(MinimapCluster, "DielFrame")
 	for _, tex in ipairs(day and { day:GetRegions() } or {}) do
 		local atlas = tex.GetAtlas and tex:GetAtlas()
@@ -649,14 +873,27 @@ local function setup()
 
 	if type(MinimapCluster) == "table" then
 		if type(MinimapCluster.UpdateMinimapConfig) == "function" then
-			hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", function() if squared then mask() end end)
+			hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", function()
+				if squared then mask() end
+				if not own then return end
+				own = { MinimapCluster.MinimapContainer:GetSize() }
+				arrange()
+			end)
 		end
 		if type(MinimapCluster.SetEditModeScale) == "function" then
-			hooksecurefunc(MinimapCluster, "SetEditModeScale", function() if squared then sun() end end)
+			hooksecurefunc(MinimapCluster, "SetEditModeScale", function() if own then arrange() end end)
+		end
+		if type(MinimapCluster.SetHeaderUnderneath) == "function" then -- (after every change of the size too)
+			hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", function()
+				if not own then return end
+				remember()
+				arrange()
+			end)
 		end
 	end
 	ns.on("ADDON_LOADED", function(name)
 		if name == "Blizzard_HybridMinimap" then drawn() end
+		if name == "Blizzard_TimeManager" then arrange() end -- the clock
 		soon()
 	end)
 	for _, seconds in ipairs({ 1, 4, 10 }) do C_Timer.After(seconds, soon) end

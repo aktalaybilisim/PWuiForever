@@ -5,13 +5,13 @@ local _, ns = ...
 -- it is dragged somewhere they stay where the game has them.
 --
 -- The game lays out everything that stands over the bars in one go, protected things among them, and reads its own notes on
--- these windows as it does. So nothing is noted on them here: after each time it is done their holder is hung on our box.
+-- these windows as it does. So nothing is noted on them here: after each time it is done the windows are hung on our box. Their
+-- holder stays where it is: the game stands its other notes (loot won, an achievement) on that.
 local W, H = 277, 100 -- one of the windows, with the room the game gives it
 
 local lem, box
 local home = { point = "BOTTOMLEFT", x = 0, y = 0 } -- where the game has them: Reset Position goes there
-local games                                          -- the point it gave their holder last
-local moved = false                                  -- does the holder hang on our box
+local moved = false                                  -- do they hang on our box
 
 local function place()
 	local layout = ns.db and lem:GetActiveLayoutName()
@@ -39,20 +39,14 @@ local function arrange()
 	end
 	local at = place()
 	if not at and not moved then return end
-	if InCombatLockdown() and holder:IsProtected() then return end
 	local down = at ~= nil and high()
-	local side = down and "TOP" or "BOTTOM"
-	holder:ClearAllPoints()
-	if at then
-		holder:SetPoint(side, box, side, 0, 0)
-	elseif games then
-		holder:SetPoint(unpack(games, 1, 5))
-	end
 	moved = at ~= nil
 	local step = holder.reservedSize or H
 	for i, f in pairs(holder.rollFrames or {}) do
-		f:ClearAllPoints()
-		f:SetPoint("CENTER", holder, side, 0, (down and -1 or 1) * step * (i - 0.5))
+		if not (InCombatLockdown() and f:IsProtected()) then
+			f:ClearAllPoints()
+			f:SetPoint("CENTER", at and box or holder, down and "TOP" or "BOTTOM", 0, (down and -1 or 1) * step * (i - 0.5))
+		end
 	end
 end
 
@@ -110,6 +104,10 @@ local function setup()
 	if box.SetDontSavePosition then box:SetDontSavePosition(true) end
 	box:Hide()
 	example()
+	for i = 1, 4 do -- (the windows themselves; the edge of each keeps the colour of its item)
+		local back = ns.Skin.path(_G["GroupLootFrame" .. i], "Background")
+		if back then ns.Skin.dark(back, "hud") end
+	end
 	measure()
 	lem:AddFrame(box, dropped, home, "PWui · " .. ns.T(ns.L("Ganimet zarları", "Loot rolls")))
 	if ns.Snap then pcall(ns.Snap.attach, lem, box) end
@@ -124,8 +122,6 @@ local function setup()
 	local told
 	hooksecurefunc(row, "Layout", function()
 		if not ns.db then return end
-		local point = { GroupLootContainer:GetPoint(1) }
-		if point[1] and point[2] ~= box then games = point end
 		local ok, err = pcall(arrange)
 		if not ok and not told then
 			told = true

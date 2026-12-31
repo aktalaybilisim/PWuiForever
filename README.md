@@ -15,7 +15,7 @@ small party frames get a bigger one of ours in their place, and that can be turn
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Version 0.1.3. Everything runs inside the game.
+Version 0.1.4. Everything runs inside the game.
 
 ## Features
 
@@ -70,8 +70,11 @@ You, your target, your focus, the target of each, your pet and your party have t
 - **Health bar in the class colour** for players, and **creatures by how they stand to you:** hostile red, neutral yellow,
   friendly green, grey when someone else tapped it.
 - **Name in the class colour.**
-- **The portrait and the bars in one piece,** in five themes made of the game's own art: joined, square, medallion, jewel
-  and vine, or the game's own frame as it is. For you, your target, your focus and your party.
+- **The portrait and the bars in one piece,** in nine themes made of the game's own art, or the game's own frame as it is. For
+  you, your target, your focus and your party.
+  - **Four give the whole frame a new shape:** *Shadow*, soft and without a metal edge; *Cut corners*, one box with a thin line;
+    *Step*, the mana in a narrower box under the health; *Blade*, bars that end in a slant.
+  - **Five change the portrait** and leave the bars in the game's box: joined, square, medallion, jewel and vine.
 - **A size and a height for the portrait alone:** 50% to 200%, up or down, while the bars stay as they are.
 - **Class icon as the portrait**, with the game's own class icons.
 - **The name inside the health bar** (you, your target, your focus): the bar grows up to where the name was, twice as tall,
@@ -79,6 +82,11 @@ You, your target, your focus, the target of each, your pet and your party have t
 - **A taller mana bar** (you, your target, your focus, your party): 100% to 200%, for rage and energy too. It grows downwards
   and the foot of the frame goes with it; the health bar stays as it is. It needs the name inside the health bar.
 - **What is between the two bars:** nothing, so that they touch, a thin line, or the frame's own metal border.
+- **A black frame,** whatever the theme is: for each frame on its own.
+- **Your target as your mirror image:** its bars, and your focus's, fill from the portrait outwards. Off, they fill from left to
+  right, as in the game.
+- **Health that moves:** what was lost stays pale for a moment and then runs out, and the light at the end of the bar flares up
+  with every loss and every heal.
 - **What is left is seen at a glance:** a bright bar, a light at its end, and nearly black where it is empty. Below half of the
   health the empty part turns red, at a quarter it is all red: on you, your party, and a friend you target.
 - **A fight glows round the whole frame:** red in a fight, gold while you rest, and in the colour of the threat on you or your
@@ -100,10 +108,16 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 ### The spell on the cast bar
 
-<p align="center"><img src="media/gallery/07_bars.jpg" alt="The spell's icon and the seconds left, and experience without ticks"></p>
+<p align="center"><img src="media/gallery/07_bars.jpg" alt="Cast bars with the icon, the name and the seconds left in one box, and experience without ticks"></p>
 
-- **The icon of the spell being cast**, in the frame of the action buttons, left of the bar, and **the seconds left** at its
-  right end: on your own cast bar, your target's and your focus's, each with its own setting and icon size.
+- **One box for the whole cast,** in the metal of your frames: the icon of the spell, its name and the seconds left, on your own
+  cast bar, your target's and your focus's.
+- **The colour of the spell's school:** fire is orange, frost blue, holy gold, shadow purple, nature green and arcane violet, in
+  the bar and, dim, behind the name. If you like a picture there, *Cast bar background* has the game's own painting of the school.
+  The game hides from addons what a target casts, so its bar is gold.
+- **The colour says the rest:** blue is something that is made, grey with a small shield cannot be interrupted, red was. Without a
+  school a spell is gold, and green while it is channelled.
+- **Three themes, for each bar on its own:** *Metal box*, *Plain* without the metal, and *Game's own* with the icon beside it.
 - **Your target's cast bar where you look:** right under its mana bar and as wide, in front of everything, so you see in time
   what to interrupt. The buffs move down while it is there. Your focus's is the same.
 
@@ -111,10 +125,10 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 <p align="center"><img src="media/gallery/15_party.jpg" alt="Party frames in the shape of your own, on a dark background"></p>
 
-- **Your party in the shape of your own frame:** a portrait in any of the five themes or a class icon, a tall health bar with the name in it, incoming
+- **Your party in the shape of your own frame:** a frame in any of the nine themes, a portrait or a class icon, a tall health bar with the name in it, incoming
   healing, the power bar, leader, role and raid mark, the glow of threat, ready check and summon.
 - **Up to four debuffs of each member** beside the frame, with the coloured edge that says what kind they are.
-- **Out of range they fade**; dead, ghost and offline are written on the bar.
+- **Out of range they fade,** the whole frame as one picture; dead, ghost and offline are written on the bar.
 - Click to target, right click for the game's menu; click-casting addons see them too.
 - **A background behind them:** tick *Show Background* of the party in Edit Mode, and pick one of four looks: the game's
   own, *Metal edge*, the stone and metal of the action bars, *Carved*, the frame of Forever's windows, or *Shadow*, a dark
@@ -165,8 +179,9 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 <p align="center"><img src="media/gallery/09_box.gif" alt="The buttons of addons in one box"></p>
 
-- **Round or square.** The square one shows the corners too.
-- **A frame for the square one:** it goes with the button frame you picked, or it is always the metal of the round one's
+- **Round, square or large square.** The square ones show the corners too. The large one is bigger, with the zone's name, the
+  clock and the calendar inside the map; the smaller one stands right under them.
+- **A frame for the square ones:** it goes with the button frame you picked, or it is always the metal of the round one's
   ring, a studded one, a thin one, the classic square one, the pirate one, or none. All of them follow the theme.
 - **The icons of addons in one box:** the bag at the minimap's edge opens it; a click anywhere else, or Esc, closes it (or
   it stays open, if you like). Icons in a row, size, gap and the background behind them are yours to set, and the box is

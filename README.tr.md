@@ -16,7 +16,7 @@ kapatılabilir.
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Sürüm 0.1.3. Her şey oyunun içinde çalışır.
+Sürüm 0.1.4. Her şey oyunun içinde çalışır.
 
 ## Özellikler
 
@@ -72,8 +72,11 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 - Oyuncularda **can barı sınıf renginde**, **yaratıklar sana tutumuna göre:** düşman kırmızı, tarafsız sarı, dost yeşil,
   başkasının vurduğu gri.
 - **İsim sınıf renginde.**
-- **Portre ve barlar tek parça:** oyunun kendi görsellerinden beş tema (bütünleşik, kare, madalyon, mücevher, sarmaşık) ya da
-  olduğu gibi oyunun kendi çerçevesi. Sen, hedefin, odağın ve grubun için.
+- **Portre ve barlar tek parça:** oyunun kendi görsellerinden dokuz tema ya da olduğu gibi oyunun kendi çerçevesi. Sen,
+  hedefin, odağın ve grubun için.
+  - **Dördü çerçevenin tamamına yeni bir biçim verir:** *Gölge*, yumuşak ve metal kenarsız; *Kesik köşe*, ince çizgili tek
+    kutu; *Basamak*, mana canın altında daha dar bir kutuda; *Kılıç*, barların ucu eğik.
+  - **Beşi portreyi değiştirir,** barlar oyunun kutusunda kalır: bütünleşik, kare, madalyon, mücevher, sarmaşık.
 - **Yalnızca portre için boyut ve yükseklik:** %50 ile %200 arası, yukarı ya da aşağı; barlar aynı kalır.
 - **Portre yerine sınıf simgesi**, oyunun kendi sınıf simgeleriyle.
 - **İsim can barının içinde** (sen, hedefin, odağın): bar ismin durduğu yere kadar uzar, iki kat yüksek olur ve isim içinde
@@ -81,6 +84,10 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 - **Daha yüksek mana barı** (sen, hedefin, odağın, grubun): %100 ile %200 arası, öfke ve enerji için de. Aşağı doğru büyür,
   çerçevenin altı da onunla iner; can barı yerinde kalır. İsmin can barının içinde olması gerekir.
 - **Can ile mananın arası:** bitişik, ince bir çizgi ya da çerçevenin kendi metal kenarlığı.
+- **Siyah çerçeve,** tema ne olursa olsun: her çerçeve için ayrı ayrı.
+- **Hedefin senin aynan:** onun ve odağının barları portreden dışarı doğru dolar. Kapatırsan oyundaki gibi soldan sağa dolar.
+- **Hareket eden can:** kaybolan kısım bir an açık renkte kalır, sonra akıp gider; azalırken de dolarken de barın ucundaki ışık
+  parlar.
 - **Ne kadar can kaldığı ilk bakışta belli:** parlak bir bar, ucunda bir ışık, boş kısım siyaha yakın. Can yarının altına
   inince boş kısım kızarmaya başlar, çeyrekte iyice kırmızıdır: sende, grubunda ve hedef aldığın dostlarda.
 - **Savaş, çerçevenin tamamının çevresinde parlar:** savaşta kırmızı, dinlenirken altın rengi, sende ya da hedefinde tehdit
@@ -102,10 +109,16 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 ### Büyü barında yapılan büyü
 
-<p align="center"><img src="media/gallery/07_bars.jpg" alt="Büyünün simgesi ve kalan süre, çentiksiz deneyim barı"></p>
+<p align="center"><img src="media/gallery/07_bars.jpg" alt="Simgesi, adı ve kalan süresiyle tek kutuda büyü barları, çentiksiz deneyim barı"></p>
 
-- Barın solunda, aksiyon düğmelerinin çerçevesinde **yapılan büyünün simgesi**, sağ ucunda **kalan saniye**: kendi büyü barında,
-  hedefininkinde ve odağınınkinde, her biri kendi ayarı ve simge boyutuyla.
+- **Büyünün tamamı tek kutuda,** çerçevelerinin metalinde: büyünün simgesi, adı ve kalan saniye. Kendi büyü barın, hedefininki
+  ve odağınınki böyle.
+- **Büyünün türü renginden belli:** ateş turuncu, buz mavi, kutsal altın, gölge mor, doğa yeşil, arkan eflatun; barda ve koyu
+  tonuyla adının arkasında. Orada resim istersen *Büyü barı arka planı* ayarında oyunun kendi resimleri de var.
+  Oyun bir hedefin hangi büyüyü yaptığını addonlardan gizler, o yüzden onun barı altın rengindedir.
+- **Gerisini renk söyler:** üretim mavi, küçük kalkanlı gri kesilemez, kırmızı kesilmiştir. Türü bilinmeyen büyü altın,
+  kanallanıyorsa yeşildir.
+- **Üç tema, her bar için ayrı:** *Metal kutu*, metalsiz *Sade* ve simgesi yanında duran *Oyunun kendisi*.
 - **Hedefinin büyü barı baktığın yerde:** mana barının hemen altında, onunla aynı genişlikte ve her şeyin önünde; neyi kesmen
   gerektiğini zamanında görürsün. O sırada buff'lar aşağı kayar. Odağınınki de aynıdır.
 
@@ -113,10 +126,10 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 <p align="center"><img src="media/gallery/15_party.jpg" alt="Kendi çerçevenle aynı biçimde grup çerçeveleri, koyu bir zemin üstünde"></p>
 
-- **Grubun kendi çerçevenle aynı biçimde:** beş temadan birinde portre ya da sınıf simgesi, içinde isim olan yüksek can barı, gelen iyileşme,
+- **Grubun kendi çerçevenle aynı biçimde:** dokuz temadan birinde bir çerçeve, portre ya da sınıf simgesi, içinde isim olan yüksek can barı, gelen iyileşme,
   güç barı, lider, rol ve baskın işareti, tehdit parlaması, hazır kontrolü ve çağırma.
 - Her üyenin **en fazla dört debuff'ı** çerçevesinin yanında, türünü söyleyen renkli kenarıyla.
-- **Menzil dışındakiler solar**; ölü, hayalet ve çevrimdışı olan barın üstünde yazar.
+- **Menzil dışındakiler solar,** çerçevenin tamamı tek resim gibi; ölü, hayalet ve çevrimdışı olan barın üstünde yazar.
 - Tıklayınca hedef alınır, sağ tık oyunun menüsünü açar; tıklamayla büyü yapan addon'lar da bunları görür.
 - **Arkalarında zemin:** Düzenleme Modu'nda grubun *Show Background* kutusunu işaretle ve dört görünümden birini seç:
   oyunun kendisi; *Metal kenar*, aksiyon barlarının taşı ve metali; *Oymalı*, Forever pencerelerinin çerçevesi; ya da
@@ -165,7 +178,8 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 <p align="center"><img src="media/gallery/09_box.gif" alt="Addon düğmeleri tek kutuda"></p>
 
-- **Yuvarlak ya da kare.** Kare olan köşeleri de gösterir.
+- **Yuvarlak, kare ya da büyük kare.** Kare olanlar köşeleri de gösterir. Büyük olanda bölge adı, saat ve takvim haritanın
+  içindedir; küçük olan onların hemen altında durur.
 - **Kare haritanın çerçevesi:** seçtiğin düğme çerçevesine uyar ya da hep aynı kalır: yuvarlak haritanın halka metali,
   perçinli, ince, klasik kare, korsan ya da çerçevesiz. Hepsi temaya uyar.
 - **Addon'ların simgeleri tek kutuda:** minimap'in kenarındaki çanta kutuyu açar; başka bir yere tıklayınca ya da Esc'e

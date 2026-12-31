@@ -7,3 +7,5 @@ tools/gallery/src/_*
 # internal notes: agent instructions, handoffs, prompts
 AGENTS.md
 .private/
+# whole paintings of the game, taken out of it again when they are missing
+tools/gallery/src/talents-background-*.png

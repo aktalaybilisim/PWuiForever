@@ -64,6 +64,25 @@ function Skin.slice(tex, atlas, x1, x2, y1, y2)
 	tex:SetTexCoord(l + (r - l) * x1, l + (r - l) * x2, t + (b - t) * y1, t + (b - t) * y2)
 end
 
+-- Draws a frame that fades as one picture, like the game's world map while you walk. Piece by piece, all that lies behind the
+-- bars and the portrait is seen through them.
+function Skin.whole(frame, on)
+	if not (frame.SetFlattensRenderLayers and frame.SetIsFrameBuffer) then return end
+	if on then frame:SetFlattensRenderLayers(true) end -- (without it nothing is seen of a frame buffer)
+	frame:SetIsFrameBuffer(on)
+	if not on then frame:SetFlattensRenderLayers(false) end
+end
+
+-- Moves the corners of a texture, each by two numbers (right and up are plus): left top, left foot, right top, right foot.
+-- Without numbers: a plain rectangle again.
+function Skin.lean(tex, ...)
+	if select("#", ...) == 0 and not tex.leans then return end
+	tex.leans = select("#", ...) > 0
+	for i = 1, 4 do
+		tex:SetVertexOffset(i, (select(i * 2 - 1, ...)) or 0, (select(i * 2, ...)) or 0)
+	end
+end
+
 function Skin.usable(values)
 	local list = {}
 	for _, v in ipairs(values) do

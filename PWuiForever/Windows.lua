@@ -375,7 +375,8 @@ local hung = false
 local function bagsAlong()
 	local first = ContainerFrame1
 	if type(first) ~= "table" or not movable[first] or not first:IsShown() or not ns.db then return end
-	if not hung and not ns.db.windows.ContainerFrame1 then return end
+	local ours = ns.db.moveWindows and ns.db.windows.ContainerFrame1 ~= nil
+	if not hung and not ours then return end
 	local x, y, w, h = first:GetRect()
 	local mine, screen = first:GetEffectiveScale(), UIParent:GetEffectiveScale()
 	if type(x) ~= "number" or type(mine) ~= "number" or ns.secret(x) or mine <= 0 then return end
@@ -412,7 +413,7 @@ local function bagsAlong()
 			end
 		end
 	end
-	hung = ns.db.windows.ContainerFrame1 ~= nil
+	hung = ours
 end
 
 local function start(frame)

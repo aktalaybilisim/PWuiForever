@@ -266,6 +266,9 @@ local function stone(bar, cfg, list)
 	local first = type(list) == "table" and path(list[1], "container")
 	local k = first and type(first.GetScale) == "function" and first:GetScale() or 1
 	if type(k) ~= "number" or ns.secret(k) or k <= 0 then k = 1 end
+	-- And the bar's own: the two on the right are made smaller when they are higher than their room.
+	local whole = bar:GetScale()
+	if type(whole) == "number" and not ns.secret(whole) and whole > 0 then k = k * whole end
 	for i = 1, #g.rock do g.rock[i]:SetScale(k) end
 	g.edge:SetScale(k)
 	-- The main bar has this frame itself unless its art is hidden in Edit Mode.
@@ -302,7 +305,20 @@ local function restack(bar, dw, dh)
 		end
 	end
 	if type(EditModeUtil.GetBottomActionBars) == "function" then after(EditModeUtil:GetBottomActionBars(), 0, dh) end
-	if type(manager.GetRightActionBars) == "function" then after(manager:GetRightActionBars(), -dw, 0) end
+	if type(manager.GetRightActionBars) ~= "function" then return end
+	local right = manager:GetRightActionBars()
+	after(right, -dw, 0)
+	-- The two on the right get the scale at which the first one fits between the minimap and the bags, from the height it had
+	-- before ours: once more with this one, as the game would do it at its next chance.
+	if type(right) ~= "table" or bar ~= right[1] or not first(bar) or type(manager.GetRightActionBarTopLimit) ~= "function" then return end
+	local room, high = manager:GetRightActionBarTopLimit() - manager:GetRightActionBarBottomLimit(), bar:GetHeight()
+	if room <= 0 then return end
+	for _, one in ipairs(right) do
+		if first(one) then
+			(one.SetScaleBase or one.SetScale)(one, high > room and room / high or 1)
+			if one ~= bar and grounds[one] then stone(one, settingsOf(one), path(one, "actionButtons")) end
+		end
+	end
 end
 
 -- The gap between the boxes. The game keeps a bar's own in Edit Mode, 2 to 10. Its field for it is not written: the bar

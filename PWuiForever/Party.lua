@@ -128,6 +128,7 @@ local function build(i)
 	-- As big as the game's picture, wherever that begins in the button: see whole().
 	local view = CreateFrame("Frame", nil, button)
 	view:SetSize(WIDE, HIGH)
+	Skin.whole(view, true) -- (far away it fades: DRAW.range)
 	local m = { button = button, view = view, own = "party" .. i, debuffs = {} }
 
 	m.face = picture(view, "BACKGROUND", 1, nil, 24, 19, 60, 60)
@@ -136,16 +137,18 @@ local function build(i)
 	round:SetAtlas("CircleMask")
 	at(round, view, 24, 19, 60, 60)
 	m.face:AddMaskTexture(round)
-	m.art = Skin.dark(picture(view, "BACKGROUND", 2, ART, LEFT, TOP, WIDE, HIGH), "unit", true)
+	local function metal(tex) ns.UnitFrames.plate(tex, "party", true) end
+	m.art = picture(view, "BACKGROUND", 2, ART, LEFT, TOP, WIDE, HIGH)
+	metal(m.art)
 	m.ground = ns.HealthBar.empty(picture(view, "BACKGROUND", 3, "UI-CastingBar-Background", 89, 28.5, 119, 31))
 	m.under = ns.HealthBar.empty(picture(view, "BACKGROUND", 3, "UI-CastingBar-Background", 89, 61, 119, 10))
 	m.red = ns.HealthBar.red(picture(view, "BACKGROUND", 4, nil, 89, 28.5, 119, 31))
 	m.foot = ns.HealthBar.foot(view, "player", LEFT, TOP)
-	for _, tex in ipairs(m.foot.list) do Skin.dark(tex, "unit", true) end
+	for _, tex in ipairs(m.foot.list) do metal(tex) end
 
-	m.health = bar(view, 87, 20.15, 124, 47.7, ART .. "-Bar-Health-Mask", 85, 5.84, 128, 76.3) -- (rooms() gives them their size)
+	m.health = bar(view, 87, 20.15, 124, 47.7, ns.HealthBar.SHAPE, 88, 27.5, 122, 33) -- (rooms() gives them their size)
 	m.health.fill:SetAtlas(ART .. "-Bar-Health")
-	m.power = bar(view, 87, 61, 124, 10, ART .. "-Bar-Mana-Mask", 85, 58, 128, 16)
+	m.power = bar(view, 87, 61, 124, 10, ns.HealthBar.SHAPE, 88, 60, 122, 11)
 	-- What healers are casting on them right now, from the end of the health on; the shape of the bar cuts it off.
 	m.heal = CreateFrame("StatusBar", nil, m.health)
 	m.heal:SetFrameLevel(m.health:GetFrameLevel())
@@ -161,7 +164,15 @@ local function build(i)
 	over:SetAllPoints()
 	over:SetFrameLevel(m.health:GetFrameLevel() + 2)
 	m.over = over
-	m.name = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
+	m.rim = ns.HealthBar.rim(over, metal, LEFT, TOP)
+	m.shade = ns.HealthBar.shade(over, LEFT, TOP)
+	-- the box of the themes that have one of their own, and what cuts its corners or its end
+	local HB = ns.HealthBar
+	m.put = HB.putter(view, LEFT, TOP)
+	m.case = HB.box(view, over, m.put, metal)
+	m.edges = { HB.edge(view, "health", m.put, { m.ground, m.red }), HB.edge(view, "mana", m.put, { m.under }),
+		HB.edge(m.health, "health", m.put, { m.health.fill, m.heal.fill }), HB.edge(m.power, "mana", m.put, { m.power.fill }) }
+	m.name = over:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	m.name:SetPoint("CENTER", view, "TOPLEFT", 149 - LEFT, TOP - 37)
 	m.name:SetSize(114, 14)
 	m.name:SetWordWrap(false)
@@ -186,36 +197,54 @@ end
 
 -- How tall the two bars are and what is between them: as on your own frame (HealthBar.lua), with settings of their own.
 local function rooms(m)
-	local last, from, foot, down = ns.HealthBar.rooms("party")
-	local top, tall = ns.HealthBar.room(28.5, last)
-	local high, metal = foot - from, config().between == "metal"
-	at(m.ground, m.view, 89, 28.5, 119, last - 28.5)
-	at(m.red, m.view, 89, 28.5, 119, last - 28.5)
-	ns.HealthBar.light(m.health, true, last - 24.5)
-	at(m.under, m.view, 89, metal and from or last, 119, foot - (metal and from or last))
-	m.under:SetShown(down > 0 or not metal)
-	m.foot.lay(ART, down)
-	if m.threat.Lower then m.threat:Lower(down) end
-	at(m.health, m.view, 87, top, 124, tall)
-	at(m.health.mask, m.view, 85, top - tall * 0.3, 128, tall * 1.6)
-	m.heal:SetSize(124, tall)
-	at(m.power, m.view, 87, from, 124, high)
-	at(m.power.mask, m.view, 85, from - high * 0.3, 128, high * 1.6)
+	local laid = ns.HealthBar.measure(config())
+	local function put(region, where) at(region, m.view, unpack(where, 1, 4)) end
+	put(m.ground, laid.ground)
+	put(m.red, laid.ground)
+	put(m.under, laid.under)
+	ns.HealthBar.light(m.health, true, laid.ground[4] + 4)
+	m.shade.lay(laid)
+	local shape, tail = ns.HealthBar.trail(m.health, m.view, config().trail)
+	if shape then
+		put(shape, laid.ground)
+		m.tail = m.tail or ns.HealthBar.edge(tail, "health", m.put, { tail.tex })
+		m.tail(laid)
+	end
+	m.foot.lay(ART, laid.look and 0 or laid.down)
+	local bare = laid.look and not laid.box.hollow -- the box has a ground of its own
+	m.ground:SetShown(not bare)
+	m.under:SetShown(not bare)
+	m.case.lay(laid)
+	if laid.look then ns.HealthBar.bare(m.health, laid, m.put) end -- (before the edges: three masks on one picture are too many)
+	for _, edge in ipairs(m.edges) do edge(laid) end
+	if not laid.look then ns.HealthBar.bare(m.health, laid, m.put) end
+	ns.HealthBar.bare(m.heal, laid, m.put, nil, m.health)
+	if m.threat.Lower then m.threat:Lower(laid.down) end
+	put(m.health, laid.health)
+	put(m.health.mask, laid.healthCut)
+	m.heal:SetSize(laid.health[3], laid.health[4])
+	put(m.power, laid.mana)
+	put(m.power.mask, laid.manaCut)
+	return laid
 end
 
--- The name in the middle of what the portrait and the icon of the role leave of the bar.
+-- The name in the middle of what the portrait and the icon of the role leave of the bar. m.line: how high, from where to where.
 local function title(m)
-	local from, to = 92 + (m.beside or 0), m.role:IsShown() and 193 or 206
+	local y, from, to = unpack(m.line, 1, 3)
+	if m.role:IsShown() then to = to - 13 end
 	m.name:SetWidth(to - from)
-	m.name:SetPoint("CENTER", m.view, "TOPLEFT", (from + to) / 2 - LEFT, TOP - 37)
+	m.name:SetPoint("CENTER", m.view, "TOPLEFT", (from + to) / 2 - LEFT, TOP - y)
 end
 
 -- The portrait: one with the bars, in the theme picked for the party, or the game's. What is over it and beside it goes along.
--- Gives where the whole frame begins, at the left and at the top, and where it ends below.
-local function whole(m)
+-- Gives where the whole frame begins, at the left and at the top, where it ends below, how much further down a taller mana bar
+-- goes, and where it ends at the right.
+-- laid: where its bars are (rooms).
+local function whole(m, laid)
 	local cfg, P = config(), ns.Portrait
-	local _, _, _, down = ns.HealthBar.rooms("party")
+	local down = laid.down
 	local name = P and P.shape(cfg.shape)
+	if laid.look then name = laid.look end
 	local now = name and P.measure("player", name, cfg.faceSize, cfg.faceHigh, down) or nil
 	m.now = now
 	m.face:SetShown(not now)
@@ -223,12 +252,14 @@ local function whole(m)
 	if now then
 		if not m.pieces then
 			m.pieces = P.new(m.view, m.over, "BACKGROUND", 2, { x = LEFT, y = TOP, corner = "TOPLEFT" })
-			for _, tex in ipairs(m.pieces.metal) do Skin.dark(tex, "unit", true) end
+			for _, tex in ipairs(m.pieces.metal) do ns.UnitFrames.plate(tex, "party", true) end
+			m.pieces.forge = function() ns.UnitFrames.forge("party") end
 		end
 		m.pieces.lay(now, ART, ART)
 	elseif m.pieces then
 		m.pieces.hide()
 	end
+	m.rim.lay(ART, not laid.look and laid or nil, now ~= nil)
 	if m.threat.Fit then m.threat:Fit(now) end
 
 	-- the signs on it, as big as it is; the leader's over the bars, or at the corner of a square one that is as high as they are
@@ -237,25 +268,33 @@ local function whole(m)
 	local k = math.max(0.7, r / 32)
 	at(m.sign, m.view, x - 16 * k, y - 16 * k, 32 * k, 32 * k)
 	at(m.mark, m.view, x - 11 * k, y - r + 2 - 11 * k, 22 * k, 22 * k)
+	local bars = laid.look and laid.box.first or 27 -- (where they begin)
 	if now and now.shape.square then
 		at(m.leader, m.view, x - r - 3, y - r - 6)
 	else
-		at(m.leader, m.view, now and 86 + P.reach(now, 26) or 84, 10)
+		at(m.leader, m.view, now and 86 + P.reach(now, 26) or 84, bars - 17)
 	end
 	local disc = now and now.shape.disc
 	m.level:SetShown(disc ~= nil and disc ~= false)
 	if disc then m.level:SetPoint("CENTER", m.view, "TOPLEFT", x + disc[1] * r - LEFT, TOP - y - disc[2] * r) end
 
 	-- the texts in the bar keep clear of it
-	local below = now and P.reach(now, 52) or 0
-	m.beside = now and P.reach(now, 37) or 0
+	local function line(high)
+		local from, to = 88, 210
+		if laid.look then from, to = ns.HealthBar.across(laid, high) end
+		return { high, from + 4 + (now and P.reach(now, high, laid.look and from or nil) or 0), to - 4 }
+	end
+	m.line = line(laid.look and laid.box.name or 37)
+	at(m.role, m.view, m.line[3] - 12, m.line[1] - 8)
 	title(m)
-	m.percent:SetPoint("LEFT", m.view, "TOPLEFT", 92 + below - LEFT, TOP - 52)
-	m.state:SetPoint("CENTER", m.view, "TOPLEFT", 149 + below / 2 - LEFT, TOP - 52)
+	local high, from, to = unpack(line(laid.look and laid.box.number or 52), 1, 3)
+	m.percent:SetPoint("LEFT", m.view, "TOPLEFT", from - LEFT, TOP - high)
+	m.value:SetPoint("RIGHT", m.view, "TOPLEFT", to - LEFT, TOP - high)
+	m.state:SetPoint("CENTER", m.view, "TOPLEFT", (from + to) / 2 - LEFT, TOP - high)
 
-	if not now then return LEFT, TOP, TOP + HIGH, down end
-	local left, top, foot = P.ends(now)
-	return left - EDGE, top - EDGE, foot + EDGE, 0
+	if not now then return LEFT, TOP, TOP + HIGH, down, LEFT + WIDE end
+	local left, top, foot, right = P.ends(now)
+	return left - EDGE, top - EDGE, foot + EDGE, 0, math.max(LEFT + WIDE, right)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -333,6 +372,11 @@ function DRAW.colour(m)
 	for _, fill in ipairs({ m.health, m.heal }) do
 		fill:SetStatusBarDesaturated((r or not online) and true or false)
 		fill:SetStatusBarColor(r or 1, g or 1, b or 1)
+	end
+	local light = ns.HealthBar.pale(r, g, b)
+	if m.light ~= light then
+		m.light = light
+		m.name:SetFontObject(light and GameFontHighlightOutline or GameFontHighlight)
 	end
 	faceOf(m):SetDesaturated(not online)
 end
@@ -453,7 +497,9 @@ local function keep(m)
 	end)
 end
 
--- Too far away to be healed: half gone. The game tells it only as values to hand on: are they near, and could it tell at all.
+-- Too far away to be healed: half gone, as much as in the game's raid frames. The game tells it only as values to hand on: are they near, and could it tell at all.
+local FAR_OFF = 0.55
+
 function DRAW.range(m)
 	if sample or not UnitIsConnected(m.unit) then
 		m.view:SetAlpha(1)
@@ -461,9 +507,9 @@ function DRAW.range(m)
 	end
 	local near, checked = UnitInRange(m.unit)
 	if m.view.SetAlphaFromBoolean and C_CurveUtil and C_CurveUtil.EvaluateColorValueFromBoolean then
-		m.view:SetAlphaFromBoolean(near, 1, C_CurveUtil.EvaluateColorValueFromBoolean(checked, 0.45, 1))
+		m.view:SetAlphaFromBoolean(near, 1, C_CurveUtil.EvaluateColorValueFromBoolean(checked, FAR_OFF, 1))
 	elseif not (ns.secret(near) or ns.secret(checked)) then
-		m.view:SetAlpha(checked and not near and 0.45 or 1)
+		m.view:SetAlpha(checked and not near and FAR_OFF or 1)
 	end
 end
 
@@ -521,9 +567,16 @@ local GROUP = {
 	READY_CHECK_FINISHED = { "sign" }, PORTRAITS_UPDATED = { "face" }, PARTY_MEMBER_ENABLE = ALL, PARTY_MEMBER_DISABLE = ALL,
 }
 
+-- Somebody else may be in this place now: they lost no health, and the answer to the ready check was not theirs.
+local function another(m)
+	m.kept = nil
+	ns.HealthBar.fresh(m.health)
+end
+
 -- Listens for one unit: the member's own, or you as an example of them.
 local function listen(m, unit)
-	m.unit, m.kind, m.kept = unit, nil, nil
+	m.unit, m.kind = unit, nil
+	another(m)
 	m.view:UnregisterAllEvents()
 	if not unit then return end
 	-- (an event a client does not know is an error there: the others still count)
@@ -610,12 +663,11 @@ local function place()
 	box:SetScale((PartyFrame:GetScale() or 1) * SCALE * cfg.partySize)
 	box:SetPoint("TOPLEFT", PartyFrame, "TOPLEFT")
 	-- All four have the same settings: they are as big as each other. below: how far a taller mana bar reaches past that.
-	local left, top, foot
+	local left, top, foot, last
 	for _, m in ipairs(members) do
-		rooms(m)
-		left, top, foot, box.below = whole(m)
+		left, top, foot, box.below, last = whole(m, rooms(m))
 	end
-	local wide, high = LEFT + WIDE - left, foot - top
+	local wide, high = last - left, foot - top
 	box:SetSize(wide, high * 4 + cfg.partyGap * 3)
 	-- The debuffs are on the side where there is more room.
 	local x, middle = PartyFrame:GetCenter(), UIParent:GetCenter()
@@ -629,7 +681,7 @@ local function place()
 		for n, f in ipairs(m.debuffs) do
 			f:ClearAllPoints()
 			if right then
-				f:SetPoint("LEFT", m.view, "RIGHT", 6 + (n - 1) * 30, 5)
+				f:SetPoint("LEFT", m.view, "RIGHT", last - LEFT - WIDE + 6 + (n - 1) * 30, 5)
 			else
 				f:SetPoint("RIGHT", m.view, "LEFT", left - LEFT - 6 - (n - 1) * 30, 5)
 			end
@@ -953,11 +1005,11 @@ local function background(frame, round)
 end
 
 -- out: how far each reaches past the frames at the setting 0: on the side of the edge of the screen, above, on the other side
--- and below. What is seen of the frames ends a little inside of that; above there is the leader's crown. ring: its round one
--- needs the ring.
+-- and below. What is seen of the frames ends a little inside of that; above there is the leader's crown, and the corner of the
+-- bars has to stay inside a round one. ring: its round one needs the ring.
 local GROUNDS = {
 	game = { make = background, out = { -3, 3, 3, -1 } },
-	metal = { make = metal, art = METAL, ring = true, out = { -4, 4, -1, -3 } },
+	metal = { make = metal, art = METAL, ring = true, out = { -4, 4, 2, 0 } },
 	carved = { make = carved, art = CARVED, ring = true, out = { -2, 6.5, 2, 0.5 } },
 	shadow = { make = shadow, out = { 7, 5, 9, 0 } },
 }
@@ -1029,6 +1081,7 @@ local function arrange()
 		for i = 1, 4 do
 			members[i] = build(i)
 			members[i].button:HookScript("OnShow", function()
+				another(members[i])
 				drawAll(members[i])
 				stone()
 			end)
@@ -1036,6 +1089,7 @@ local function arrange()
 			members[i].view:SetScript("OnEvent", function(_, event)
 				if event == "READY_CHECK_FINISHED" then keep(members[i]) end
 				local list = ABOUT[event] or GROUP[event]
+				if event == "GROUP_ROSTER_UPDATE" then another(members[i]) end
 				for n = 1, #list do draw(members[i], list[n]) end
 			end)
 		end

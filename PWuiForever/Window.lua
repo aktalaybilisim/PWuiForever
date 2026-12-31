@@ -179,13 +179,28 @@ function PICTURES.shape(tile, value)
 	if value[1] == "game" then return PICTURES.elite(tile, value) end
 	if not ns.Portrait then return nil end
 	local k, x, y = 0.4, 122, 5
-	local small = ns.Portrait.new(tile, tile, "BORDER", 1, { k = k, x = x, y = y })
-	for _, t in ipairs(small.metal) do Skin.dark(t, "unit", true) end
-	for _, bar in ipairs({ { "Health", 40, 20 }, { "Mana", 61, 10 } }) do
-		local t = tile:CreateTexture(nil, "BORDER", nil, 2)
+	local HB = ns.HealthBar
+	local small, look = ns.Portrait.new(tile, tile, "BORDER", 1, { k = k, x = x, y = y }), HB.look(value[1])
+	if ns.BOXED[value[1]] and not look then return nil end
+	local function metal(t) Skin.dark(t, "unit", true) end
+	for _, t in ipairs(small.metal) do metal(t) end
+	small.forge = function()
+		for _, t in ipairs(small.metal) do Skin.metal(t, t.dark) end
+	end
+	local put = HB.putter(tile, x, y, k, "TOP")
+	local laid = HB.measure({ shape = value[1], between = "none", manaTall = 1 })
+	if look then HB.box(tile, tile, put, metal, { k = k, layer = "BORDER", level = 1 }).lay(laid) end
+	for _, bar in ipairs({ { "Health", { 85, 40, 124, 20 } }, { "Mana", { 85, 61, 124, 10 } } }) do
+		local t, which = tile:CreateTexture(nil, "BORDER", nil, 2), bar[1]:lower()
 		t:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-" .. bar[1])
-		t:SetSize(124 * k, bar[3] * k)
-		t:SetPoint("TOPLEFT", tile, "TOP", (85 - x) * k, (y - bar[2]) * k)
+		if look then
+			local mask = tile:CreateMaskTexture()
+			mask:SetAtlas(HB.SHAPE, false, nil, nil, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			put(mask, unpack(laid[which .. "Cut"], 1, 4))
+			t:AddMaskTexture(mask)
+			HB.edge(tile, which, put, { t })(laid)
+		end
+		put(t, unpack(look and laid[which] or bar[2], 1, 4))
 	end
 	small.lay(ns.Portrait.measure("player", value[1], 1, 0, 0), "UI-HUD-UnitFrame-Player-PortraitOn", "UI-HUD-UnitFrame-Player-PortraitOn")
 	if SetPortraitTexture then pcall(SetPortraitTexture, small.face, "player", true) end
@@ -236,6 +251,14 @@ local function check(p, row)
 	return line
 end
 
+-- The box a number is being typed into. What was typed is taken before another frame or bar is picked: it is meant for the one
+-- picked now, and a click in the game's drop-down menu does not end the typing.
+local typing
+local function typed()
+	if typing then typing:ClearFocus() end
+	typing = nil
+end
+
 -- A number: "-", the value, "+". With Shift ten steps at once.
 local function stepper(p, row)
 	local line, word = {}, L(row.text)
@@ -257,10 +280,12 @@ local function stepper(p, row)
 		dropped = true
 		self:ClearFocus()
 	end)
+	number:HookScript("OnEditFocusGained", function(self) typing = self end)
 	number:HookScript("OnEditFocusLost", function(self)
-		local typed = not dropped and tonumber(((self:GetText() or ""):gsub(",", "."):match("%-?%d+%.?%d*")))
+		typing = nil
+		local new = not dropped and tonumber(((self:GetText() or ""):gsub(",", "."):match("%-?%d+%.?%d*")))
 		dropped = false
-		if typed and usable(row, ns.db) then put(row.percent and typed / 100 or math.floor(typed + 0.5)) end
+		if new and usable(row, ns.db) then put(row.percent and new / 100 or math.floor(new + 0.5)) end
 		Window.refresh()
 	end)
 	local function step(way)
@@ -366,9 +391,11 @@ local function tiles(p, row)
 	function line.show(on)
 		for _, t in ipairs(list) do t.b:SetShown(on) end
 	end
-	function line.refresh()
-		local now = value(row)
+	function line.refresh(db)
+		local now, free = value(row), usable(row, db)
 		for i, t in ipairs(list) do
+			t.b:SetEnabled(free)
+			t.b:SetAlpha(free and 1 or 0.5)
 			if t.again then t.again() end
 			t.b.on = row.values[i][1] == now
 			if t.b.on then
@@ -401,14 +428,22 @@ local function colour(p, row)
 		local c = ns.db.color
 		local r, g, b = c.r, c.g, c.b
 		if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then return end
+		local due = false -- (dragged through the colours it tells of every step: a few in a second are enough)
 		ColorPickerFrame:SetupColorPickerAndShow({
 			r = r, g = g, b = b, hasOpacity = false,
 			swatchFunc = function()
-				local nr, ng, nb = ColorPickerFrame:GetColorRGB()
-				ns.setColor(nr, ng, nb)
-				Window.refresh()
+				if due then return end
+				due = true
+				C_Timer.After(0.05, function()
+					if not due then return end
+					due = false
+					local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+					ns.setColor(nr, ng, nb)
+					Window.refresh()
+				end)
 			end,
 			cancelFunc = function()
+				due = false
 				ns.setColor(r, g, b)
 				Window.refresh()
 			end,
@@ -622,7 +657,15 @@ function BUILD.frames(p)
 		if o.kind == "choice" then add(p, { head = o.text, on = row.on }) end
 		row.get = function() return ns.frameGet(selected, o.name) end
 		row.set = function(v) ns.frameSet(selected, o.name, v) end
-		if o.needs then row.needs = function(db) return selected ~= "all" and o.needs(db.frames[selected]) end end
+		if o.needs then
+			row.needs = function(db)
+				if selected ~= "all" then return o.needs(db.frames[selected]) end
+				for key in pairs(o.on) do
+					if o.needs(db.frames[key]) then return true end -- at least one frame has a use for it
+				end
+				return false
+			end
+		end
 		add(p, row)
 	end
 end
@@ -641,7 +684,8 @@ function BUILD.minimap(p)
 		needs = function(db) return db.mapBox and next(db.mapBoxPlaces) ~= nil end, click = function() ns.Minimap.home() end })
 	add(p, { head = { "PWui Forever'ın düğmesi", "PWui Forever's button" } })
 	add(p, { key = "minimap", kind = "check", text = { "Minimap düğmesini göster", "Show the minimap button" },
-		tip = { "Tıkla: bu pencere. Sürükle: yerini değiştir. Shift + sol tık: gizle.", "Click it: this window. Drag: move it. Shift + left click: hide it." },
+		tip = { "Tıkla: bu pencere. Sürükle: yerini değiştir (simge kutusunda değilken). Shift + sol tık: gizle.",
+			"Click it: this window. Drag: move it (while it is not in the box of the icons). Shift + left click: hide it." },
 		set = function(v) ns.MinimapButton.show(v) end })
 end
 
@@ -843,6 +887,7 @@ end
 -- Picks the unit frame the Frames page shows, or "all".
 function Window.pick(key)
 	if key ~= "all" and not ns.FRAME_NAMES[key] then return end
+	typed()
 	selected = key
 	if not partOffered(part) then part = "look" end
 	if pages.frames then pages.frames.note.say(noteOf(key)) end
@@ -852,12 +897,14 @@ end
 -- Turns the Frames page to one of the parts of a frame's settings: "look", "face", "bars", "combat", "cast" or "hide".
 function Window.part(name)
 	if not partOffered(name) then return end
+	typed()
 	part = name
 	picked(pages.frames)
 end
 
 -- Picks the bar the Bars page shows, or "all".
 function Window.pickBar(key)
+	typed()
 	bar = key
 	picked(pages.bars)
 end

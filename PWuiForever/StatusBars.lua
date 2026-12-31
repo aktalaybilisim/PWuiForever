@@ -190,6 +190,10 @@ local function unwanted(bar)
 	return (tonumber(v) or 0) <= (tonumber(from) or 0)
 end
 
+-- So clear is one that is away. Not quite 0: from there the game changes the bars in one step and does not come back to put in
+-- the next one, and after a battle the experience bar would be missing until something else happens.
+local GONE = 0.01
+
 -- `changing`: the game is about to fade in what it has just put there, so what comes back is left to that.
 local function clear(c, changing)
 	local lem, shown, none = ns.LibEditMode, false, false
@@ -210,12 +214,14 @@ local function clear(c, changing)
 	end
 	if not on and not away[c] then return end
 	away[c] = on or nil
-	local fade = path(c, "FadeInAnimation")
-	for _, step in ipairs(fade and type(fade.GetAnimations) == "function" and { fade:GetAnimations() } or {}) do
-		if type(step.SetToAlpha) == "function" then step:SetToAlpha(on and 0 or 1) end
+	for name, method in pairs({ FadeInAnimation = "SetToAlpha", FadeOutAnimation = "SetFromAlpha", MaxLevelFadeOutAnimation = "SetFromAlpha" }) do
+		local fade = path(c, name)
+		for _, step in ipairs(fade and type(fade.GetAnimations) == "function" and { fade:GetAnimations() } or {}) do
+			if type(step[method]) == "function" then step[method](step, on and GONE or 1) end
+		end
 	end
 	if on then
-		c:SetAlpha(0)
+		c:SetAlpha(GONE)
 	elseif shown and not changing then
 		c:SetAlpha(1)
 	end

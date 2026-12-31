@@ -25,7 +25,7 @@ local bars = setmetatable({}, { __mode = "k" })    -- health bar -> { name = its
 local shown = setmetatable({}, { __mode = "k" })   -- health bar -> { r, g, b } we gave it
 local grey = setmetatable({}, { __mode = "k" })    -- health bar -> true while we took the colour out of its picture
 local named = setmetatable({}, { __mode = "k" })   -- font string -> the colour key we gave it
-local inBar = setmetatable({}, { __mode = "k" })   -- font string -> the font it had before it stood in a health bar
+local inBar = setmetatable({}, { __mode = "k" })   -- font string -> { font = the one it had before it stood in a health bar, light }
 local members = setmetatable({}, { __mode = "k" }) -- party member frames that are known
 local owners = setmetatable({}, { __mode = "k" })  -- a frame of the game's -> whose settings it follows
 local dimmed = setmetatable({}, { __mode = "k" })  -- frame -> true while we made it less solid
@@ -53,15 +53,17 @@ local function wanted(unit, cfg)
 	return nil
 end
 
-local function paintName(name, unit, cfg, key)
-	-- In the health bar (HealthBar.lua) it is white with an edge, to be read over every colour a bar can have.
+-- light: the bar it stands in is so bright that it needs an edge.
+local function paintName(name, unit, cfg, key, light)
+	-- In the health bar (HealthBar.lua) it is white: with the game's soft shadow, on a very bright one with an edge.
 	local inside = ns.HealthBar.has(key)
-	if inside and not inBar[name] then
-		inBar[name] = name:GetFontObject() or GameFontNormalSmall
-		name:SetFontObject(GameFontNormalSmallOutline)
+	if inside and (not inBar[name] or inBar[name].light ~= light) then
+		inBar[name] = inBar[name] or { font = name:GetFontObject() or GameFontNormalSmall }
+		inBar[name].light = light
+		name:SetFontObject(light and GameFontNormalSmallOutline or inBar[name].font)
 		named[name] = nil
 	elseif not inside and inBar[name] then
-		name:SetFontObject(inBar[name])
+		name:SetFontObject(inBar[name].font)
 		inBar[name] = nil
 		named[name] = true -- to be coloured as the game has it
 	end
@@ -119,7 +121,7 @@ local function paint(bar, force)
 			if bar.SetStatusBarDesaturated then bar:SetStatusBarDesaturated(false) end
 		end
 	end
-	if info.name then paintName(info.name, unit, cfg, info.key) end
+	if info.name then paintName(info.name, unit, cfg, info.key, state == "color" and ns.HealthBar.pale(r, g, b)) end
 end
 
 -- key: whose settings this bar follows, one of ns.FRAMES (each frame has its own).
@@ -202,18 +204,32 @@ local ORNAMENTS = {
 	silver = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver", 0, 1, SILVER },
 	rare = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Silver-Winged", 8, -7, SILVER },
 }
+local BLACK = { 0.06, 0.06, 0.06 } -- `black`: whatever the theme is; not 0, or the ring and the box would be one flat patch
 local ornament
-local plates = {}     -- what of your frame is made of metal
+local plates = {}     -- key -> what of that frame is made of metal: { [texture] = true }
 local driving = false -- in a vehicle the frame is the vehicle's
 
-local function decorate()
-	local cfg = ns.db.frames.player
-	local want = ORNAMENTS[cfg.ornament]
-	if want and not Skin.atlas(want[1]) then want = nil end
-	local keep = want and not cfg.eliteDark or nil -- gold and silver, whatever the theme is
-	for i = 1, #plates do
-		if want and not driving then Skin.metal(plates[i], want[4], keep) else Skin.metal(plates[i]) end
+local function elite()
+	local want = ORNAMENTS[ns.db.frames.player.ornament]
+	return want and Skin.atlas(want[1]) and want or nil
+end
+
+local function forge(key)
+	local cfg, colour, keep = ns.db.frames[key], nil, nil
+	if cfg.black then
+		colour, keep = BLACK, true
+	elseif key == "player" and not driving then
+		local want = elite()
+		if want then colour, keep = want[4], not cfg.eliteDark or nil end -- gold and silver, whatever the theme is
 	end
+	for tex in pairs(plates[key] or {}) do Skin.metal(tex, colour or tex.dark, keep) end -- (dark: Portrait.lua)
+end
+UnitFrames.forge = forge
+
+local function decorate()
+	local cfg, want = ns.db.frames.player, elite()
+	local keep = want and not cfg.eliteDark or nil
+	forge("player")
 	if not want then
 		if ornament then ornament:Hide() end
 		return
@@ -221,7 +237,7 @@ local function decorate()
 	local main = path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentMain")
 	if not main or type(main.CreateTexture) ~= "function" then return end
 	if not ornament then
-		ornament = main:CreateTexture(nil, "ARTWORK", nil, 6) -- over the bars and the portrait, under the level
+		ornament = main:CreateTexture(nil, "ARTWORK", nil, 7) -- over the bars and the portrait, under the level
 		Skin.dark(ornament, "unit", true, true)
 	end
 	Skin.metal(ornament, nil, keep)
@@ -234,11 +250,16 @@ local function decorate()
 	ornament:SetShown(not driving)
 end
 
--- One more piece of your frame's metal (its foot: HealthBar.lua, its box and its ring: Portrait.lua).
-function UnitFrames.plate(tex)
-	plates[#plates + 1] = Skin.dark(tex, "unit")
-	decorate()
+-- One more piece of the metal of a frame (its foot and its rim: HealthBar.lua, its box and its ring: Portrait.lua). plain: see
+-- Skin.dark.
+function UnitFrames.plate(tex, key, plain)
+	if not Skin.dark(tex, "unit", plain) then return end
+	plates[key] = plates[key] or {}
+	if plates[key][tex] then return end
+	plates[key][tex] = true
+	if ns.db then forge(key) end
 end
+local plate = UnitFrames.plate
 
 -- The glow. The game's own is a ring in the portrait and a line along the strip of the name, which would go through the
 -- middle of a tall health bar: red in a fight, gold while you rest, and in the colour of the threat on you or your target.
@@ -358,7 +379,8 @@ function UnitFrames.glow(parent, mirrored, x, y)
 	function glow:Fit(m)
 		fitted = 0
 		-- from x1, y1 to x2, y2 of the game's picture of a target; where to, how wide and high
-		local function piece(x1, x2, y1, y2, to, top, wide, tall)
+		-- a, b: how far its upper and its lower corners at the left are moved sideways, c, d: at the right
+		local function piece(x1, x2, y1, y2, to, top, wide, tall, a, b, c, d)
 			if wide < 0.05 or tall < 0.05 then return end -- (nothing between two corners)
 			fitted = fitted + 1
 			local tex = round[fitted]
@@ -370,19 +392,28 @@ function UnitFrames.glow(parent, mirrored, x, y)
 			Skin.slice(tex, GLOW, (x1 - AROUND[1]) / AROUND[3], (x2 - AROUND[1]) / AROUND[3], (y1 - AROUND[2]) / AROUND[4], (y2 - AROUND[2]) / AROUND[4])
 			tex:SetSize(wide, tall)
 			tex:SetPoint("TOPLEFT", parent, "TOPLEFT", to - x, y - top)
+			if a then Skin.lean(tex, a, 0, b, 0, c, 0, d, 0) else Skin.lean(tex) end
 		end
-		local function box(x1, x2, y1, y2)
+		-- lean: so much further in is its outer end with every unit down
+		local function box(x1, x2, y1, y2, lean)
+			local first, out = y1, m.side.dir
 			local left, k = AROUND[1], math.min(1, (y2 - y1) / (BARS_FOOT - BARS_TOP)) -- (a small one: its corners too)
 			local wide, head, foot = (FAR - left) * k, (HALF - TOP) * k, (FOOT - HALF) * k
 			x1, x2, y1, y2 = x1 - (BARS_LEFT - left) * k, x2 + (BARS_LEFT - left) * k, y1 - (BARS_TOP - TOP) * k, y2 + (FOOT - BARS_FOOT) * k
 			for _, row in ipairs({ { TOP, HALF, y1, head }, { HALF, HALF + 1, y1 + head, y2 - y1 - head - foot }, { HALF, FOOT, y2 - foot, foot } }) do
-				piece(left, FAR, row[1], row[2], x1, row[3], wide, row[4])
-				piece(FAR, left, row[1], row[2], x2 - wide, row[3], wide, row[4])
-				if row[1] ~= HALF or row[2] == FOOT then piece(60, 120, row[1], row[2], x1 + wide, row[3], x2 - x1 - 2 * wide, row[4]) end
+				local a, b = 0, 0
+				if lean then a, b = out * lean * (row[3] - first), out * lean * (row[3] + row[4] - first) end
+				local la, lb, ra, rb = 0, 0, a, b
+				if out > 0 then la, lb, ra, rb = a, b, 0, 0 end
+				piece(left, FAR, row[1], row[2], x1, row[3], wide, row[4], la, lb, la, lb)
+				piece(FAR, left, row[1], row[2], x2 - wide, row[3], wide, row[4], ra, rb, ra, rb)
+				if row[1] ~= HALF or row[2] == FOOT then piece(60, 120, row[1], row[2], x1 + wide, row[3], x2 - x1 - 2 * wide, row[4], la, lb, ra, rb) end
 			end
 		end
 		if m then
-			box(m.side.x1, m.side.x2, m.side.top, m.side.foot + m.down)
+			for _, r in ipairs(m.side.boxes or { { m.side.x1, m.side.x2, m.side.top, m.side.foot, true } }) do
+				box(r[1], r[2], r[3], r[4] + (r[5] and m.down or 0), m.side.lean)
+			end
 			if m.shape.square then
 				box(m.x - m.r, m.x + m.r, m.y - m.r, m.y + m.r)
 			else
@@ -528,7 +559,9 @@ local function dress(key)
 		-- opacity: only frames the player made less solid are touched, and given back at 100%
 		local a = cfg.alpha
 		if type(a) == "number" and type(frame.SetAlpha) == "function" and (a < 1 or dimmed[frame]) then
+			local was = dimmed[frame]
 			dimmed[frame] = a < 1 or nil
+			if was ~= dimmed[frame] then Skin.whole(frame, a < 1) end
 			frame:SetAlpha(a)
 		end
 		-- Your portrait is cut with a square corner under that ornament: without it the corner would stick out of the ring.
@@ -572,6 +605,14 @@ end
 local function keep(frame, parent, factor)
 	if type(frame) ~= "table" or type(frame.GetParent) ~= "function" or not parent or frame:GetParent() ~= parent then return end
 	rescale(frame, frame:GetScale() * factor)
+end
+
+-- How much of the room under your frame your pet takes.
+local function petRoom(below)
+	local pet = PetFrame
+	if type(below) ~= "table" or type(pet) ~= "table" or pet:GetParent() ~= below or not below:IsShown() or not pet:IsShown() then return 0 end
+	local high = pet:GetHeight()
+	return type(high) == "number" and not ns.secret(high) and high * pet:GetScale() or 0
 end
 
 -- Where you and your target stand, when numbers say it (`byNumber`): each from the bottom of the screen by the corner that
@@ -634,9 +675,17 @@ local function resize(key)
 		rescale(frame, to)
 		if key == "player" and from ~= to then
 			-- What hangs on your frame with a size of its own keeps it. The game does the same when it sizes your frame.
-			local below = type(GetPlayerBottomManagedFrameContainer) == "function" and GetPlayerBottomManagedFrameContainer()
+			local below, cast = type(GetPlayerBottomManagedFrameContainer) == "function" and GetPlayerBottomManagedFrameContainer(), PlayerCastingBarFrame
+			local tall = petRoom(below)
 			keep(PetFrame, below, from / to)
-			keep(PlayerCastingBarFrame, frame, from / to)
+			keep(cast, frame, from / to)
+			-- A cast bar that hangs under it all stands as far down as the pet needs. The game counts that again only when
+			-- something comes or goes there.
+			local less = tall - petRoom(below)
+			if less ~= 0 and type(cast) == "table" and cast:GetParent() == frame then
+				local point, on, onPoint, x, y = cast:GetPoint(1)
+				if point then (cast.SetPointBase or cast.SetPoint)(cast, point, on, onPoint, x or 0, (y or 0) + less / cast:GetScale()) end
+			end
 		end
 		stand(key)
 	end)
@@ -702,7 +751,7 @@ function UnitFrames.nudge(key, dx, dy)
 	local cfg = ns.db.frames[key]
 	local function clamp(v) return math.max(-300, math.min(300, math.floor(v + 0.5))) end
 	cfg.x, cfg.y = clamp(cfg.x + dx / unit), clamp(cfg.y + dy / unit)
-	ns.apply()
+	ns.apply("frames")
 	if ns.Window then ns.Window.refresh() end
 end
 
@@ -714,8 +763,8 @@ local function party()
 	for i = 1, 4 do
 		local m = path(PartyFrame, "MemberFrame" .. i)
 		if m then
-			Skin.dark(path(m, "Texture"), "unit")
-			Skin.dark(path(m, "VehicleTexture"), "unit")
+			plate(path(m, "Texture"), "party")
+			plate(path(m, "VehicleTexture"), "party")
 			local bar = register(path(m, "HealthBarContainer", "HealthBar"), path(m, "Name"), "party")
 			if not members[m] then
 				members[m] = true
@@ -734,10 +783,10 @@ local function setup()
 	local container = path(PlayerFrame, "PlayerFrameContainer")
 	local main = path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentMain")
 	local contextual = path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentContextual")
-	for _, tex in pairs({ path(container, "FrameTexture"), path(container, "AlternatePowerFrameTexture"), path(main, "LevelBackgroundCircle") }) do
-		plates[#plates + 1] = Skin.dark(tex, "unit")
+	for _, tex in pairs({ path(container, "FrameTexture"), path(container, "AlternatePowerFrameTexture"), path(main, "LevelBackgroundCircle"),
+		path(container, "VehicleFrameTexture") }) do
+		plate(tex, "player")
 	end
-	Skin.dark(path(container, "VehicleFrameTexture"), "unit")
 	register(path(main, "HealthBarsContainer", "HealthBar"), PlayerName, "player")
 	local you = entry("player", PlayerFrame, {
 		hideName = { PlayerName },
@@ -771,9 +820,9 @@ local function setup()
 			local art = path(f, "TargetFrameContainer")
 			local content = path(f, "TargetFrameContent", "TargetFrameContentMain")
 			local extra = path(f, "TargetFrameContent", "TargetFrameContentContextual")
-			Skin.dark(path(art, "FrameTexture"), "unit")
+			plate(path(art, "FrameTexture"), own[2])
 			Skin.dark(path(art, "BossPortraitFrameTexture"), "elite", false, true)
-			Skin.dark(path(content, "LevelBackgroundCircle"), "unit")
+			plate(path(content, "LevelBackgroundCircle"), own[2])
 			local bar = register(path(content, "HealthBarsContainer", "HealthBar"), path(content, "Name"), own[2])
 			-- Tapped by someone else, or not any more: the game tells its frame here.
 			if bar and type(f.CheckFaction) == "function" then
@@ -789,7 +838,7 @@ local function setup()
 			arm(own[2], art)
 			local tot = path(f, "totFrame")
 			if tot then
-				Skin.dark(path(tot, "FrameTexture"), "unit")
+				plate(path(tot, "FrameTexture"), own[3])
 				register(path(tot, "HealthBar"), path(tot, "Name"), own[3])
 				entry(own[3], tot, { hideName = { path(tot, "Name") } }, f)
 			end
@@ -839,7 +888,7 @@ local function setup()
 	end
 
 	-- your pet
-	Skin.dark(PetFrameTexture, "unit")
+	plate(PetFrameTexture, "pet")
 	register(PetFrameHealthBar, PetName, "pet")
 	entry("pet", PetFrame, { hideName = { PetName } })
 
@@ -900,7 +949,10 @@ UnitFrames.setup = setup
 UnitFrames.apply = function()
 	party()
 	all()
-	for _, key in ipairs(ns.FRAMES) do dress(key) end
+	for _, key in ipairs(ns.FRAMES) do
+		dress(key)
+		forge(key)
+	end
 	decorate()
 	for key in pairs(SIZED) do resize(key) end
 	place("targettarget")

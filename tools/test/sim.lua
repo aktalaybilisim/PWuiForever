@@ -50,6 +50,7 @@ function frameStub(name)
 		if k == "SetParent" then return function(self, p) self._parent = p end end
 		if k == "IsObjectType" then return function(self, t) return self._kind == t or (self._type or "Frame") == t end end
 		if k == "GetParent" then return function(self) return self._parent end end
+		if k == "SetAllPoints" then return function(self, on) self._allPoints = on or self._parent end end
 		if k == "SetText" then return function(self, s) self._text = s end end
 		if k == "GetText" then return function(self) return self._text end end
 		if k == "SetAttribute" then return function(self, a, v) self["@" .. a] = v end end
@@ -70,7 +71,9 @@ function frameStub(name)
 		end end
 		if k == "UnregisterAllEvents" then return function(self) self._events, self._units = nil, nil end end
 		if k == "SetFormattedText" then return function(self, s, ...) self._text, self._with = s, { ... } end end
-		if k == "SetMinMaxValues" then return function(self, _, most) self._most = most end end
+		if k == "SetMinMaxValues" then return function(self, least, most) self._least, self._most = least, most end end
+		if k == "SetReverseFill" then return function(self, on) self._reverse = on end end
+		if k == "SetClampedToScreen" then return function(self, on) self._clamped = on end end
 		if k == "EnableMouse" then return function(self, on) self._mouse, self._click, self._motion = on, on, on end end
 		if k == "SetMouseClickEnabled" then return function(self, on) self._click = on end end
 		if k == "SetMouseMotionEnabled" then return function(self, on) self._motion = on end end
@@ -119,6 +122,11 @@ function frameStub(name)
 		if k == "GetFontObject" then return function(self) return self._font end end
 		if k == "SetAlpha" then return function(self, a) self._alpha = a end end
 		if k == "GetAlpha" then return function(self) return self._alpha or 1 end end
+		if k == "SetIsFrameBuffer" then return function(self, on) -- like the game: without the other one nothing is seen of it
+			if on and not self._flat then error("a frame buffer without flattened layers") end
+			self._buffer = on
+		end end
+		if k == "SetFlattensRenderLayers" then return function(self, on) self._flat = on end end
 		if k == "SetScale" then return function(self, v) self._scale = v end end
 		if k == "GetScale" then return function(self) return self._scale or 1 end end
 		if k == "GetEffectiveScale" then return function(self) return self._eff or 1 end end
@@ -131,13 +139,20 @@ function frameStub(name)
 		if k == "SetSize" then return function(self, w, h) self._size = { w, h } end end
 		if k == "SetWidth" then return function(self, w) self._wide = w end end
 		if k == "GetSize" then return function(self) if self._size then return self._size[1], self._size[2] end return 100, 100 end end
-		if k == "AddMaskTexture" then return function(self, m) self._mask = m end end
-		if k == "RemoveMaskTexture" then return function(self) self._mask = nil end end
+		if k == "AddMaskTexture" then return function(self, m) -- _mask: the last of them
+			self._masks = self._masks or {}
+			self._masks[#self._masks + 1], self._mask = m, m
+		end end
+		if k == "RemoveMaskTexture" then return function(self, m)
+			local list = self._masks or {}
+			for i = #list, 1, -1 do if list[i] == m then table.remove(list, i) end end
+			self._mask = list[#list]
+		end end
 		if k == "SetDrawLayer" then return function(self, layer, sub) self._layer = layer .. " " .. (sub or 0) end end
 		if k == "SetChecked" then return function(self, v) self._checked = v and true or false end end
 		if k == "GetChecked" then return function(self) return self._checked end end
-		if k == "SetValue" then return function(self, v) -- like the game: the script runs
-			self._value = v
+		if k == "SetValue" then return function(self, v, how) -- like the game: the script runs
+			self._value, self._how = v, how
 			if self._OnValueChanged then self._OnValueChanged(self, v) end
 		end end
 		if k == "GetValue" then return function(self) return self._value end end
@@ -293,7 +308,8 @@ UnitClass = function(u) return "Class", units[u].class end
 UnitReaction = function(u) return units[u].reaction end
 UnitPlayerControlled = function(u) return units[u].player == true end
 UnitIsTapDenied = function(u) return units[u].tapped == true end
-RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 }, ROGUE = { r = 1, g = 0.96, b = 0.41 } }
+RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 }, ROGUE = { r = 1, g = 0.96, b = 0.41 },
+	PRIEST = { r = 1, g = 1, b = 1 } }
 FACTION_BAR_COLORS = { [2] = { r = 0.8, g = 0.3, b = 0.22 }, [4] = { r = 0.9, g = 0.7, b = 0 }, [5] = { r = 0, g = 0.6, b = 0.1 } }
 
 -- unit frames, as in Blizzard_UnitFrame
@@ -326,21 +342,61 @@ local function pinned(held)
 		if point then return point, p[1], p[2], p[3], p[4] end
 	end
 	f.GetHeight = function(self) return self.high or 100 end
+	f.GetWidth = function(self) return self.wide or 100 end
+	f.GetSize = function(self) return self:GetWidth(), self:GetHeight() end
 	f.SetHeight = function(self, h) free(); self.high = h end
-	f.SetSize = function(self, _, h) free(); self.high = h end
+	f.SetWidth = function(self, w) free(); self.wide = w end
+	f.SetSize = function(self, w, h) free(); self.wide, self.high = w, h end
 	return f
 end
+-- What the game hangs on the end of a health bar: a heal on its way, a shield. Each has a shape that begins where the one before it
+-- ends (StatusBarOverlaySegmentMixin); share: so much of the bar it reaches back over that.
+local function segment()
+	local s = frameStub()
+	s.FillMask = pinned()
+	s.UpdateFillPosition = function(self, before, value, share)
+		if value == 0 then
+			self:Hide()
+			return before
+		end
+		self.FillMask:ClearAllPoints()
+		self.FillMask:SetPoint("TOPLEFT", before, "TOPRIGHT", share or 0, 0)
+		self.FillMask:SetPoint("BOTTOMLEFT", before, "BOTTOMRIGHT", share or 0, 0)
+		self:Show()
+		return self.FillMask
+	end
+	return s
+end
+
 local function healthBox(unit)
 	local bar = pinned(true)
-	bar.unit, bar.high = unit, 20
+	for _, name in ipairs({ "MyHealPredictionBar", "OtherHealPredictionBar", "HealAbsorbBar", "TotalAbsorbBar" }) do bar[name] = segment() end
+	bar.HealAbsorbBar.LeftShadow, bar.HealAbsorbBar.RightShadow = pinned(), pinned()
+	bar.OverAbsorbGlow, bar.OverHealAbsorbGlow = pinned(), pinned()
+	bar.OverAbsorbGlow:SetPoint("TOPLEFT", bar, "TOPRIGHT", -7, 0)
+	bar.unit, bar.wide, bar.high = unit, unit == "player" and 124 or 126, 20
 	bar._fill = made(bar, "Texture")
 	bar._fill._atlas = unit == "player" and "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health" or "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health"
 	local box = pinned(true)
+	box.wide = bar.wide
 	box.HealthBar, box.HealthBarMask = bar, pinned()
+	if unit == "player" then box.PlayerFrameHealthBarAnimatedLoss = pinned() end
+	box.HealthBarMask.wide, box.HealthBarMask.high = 128, 32
+	box.HealthBarMask._atlas = bar._fill._atlas .. "-Mask"
 	box.LeftText, box.RightText, box.HealthBarText, box.DeadText, box.UnconsciousText = pinned(), pinned(), pinned(), pinned(), pinned()
 	box.LeftText:SetPoint("LEFT", box, "LEFT", 2, 0)
 	box.RightText:SetPoint("RIGHT", box, "RIGHT", -2, 0)
 	return box
+end
+-- At every update of a frame the game gives its health bar the width of the box again (TempMaxHealthLossMixin), in a fight too.
+-- Held by corners a box is as wide as those say, and of two on one side the upper one counts. Gives where its right end is.
+function gameWidens(box)
+	local left, last = box.points.TOPLEFT, box.points.TOPRIGHT or box.points.BOTTOMRIGHT
+	if left and last then box.wide = last[3] - left[3] end
+	byGame = true
+	box.HealthBar:SetWidth(box.wide)
+	byGame = false
+	return last and last[3] or 87 + box.wide
 end
 -- The bar of mana, rage or energy: 10 high, cut by a shape of 16 that begins 3 above it.
 local function manaBar(...)
@@ -348,8 +404,10 @@ local function manaBar(...)
 	bar.high = 10
 	bar:SetPoint(...)
 	bar.ManaBarMask, bar.FullPowerFrame = pinned(), pinned()
-	bar.ManaBarMask.high = 16
-	bar.ManaBarMask:SetPoint("TOPLEFT", bar, "TOPLEFT", -2, 3)
+	local mine = select(4, ...) == 87
+	bar.wide, bar.ManaBarMask.wide, bar.ManaBarMask.high = mine and 124 or 134, mine and 128 or 256, 16
+	bar.ManaBarMask._atlas = mine and "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Mask" or "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Mask"
+	bar.ManaBarMask:SetPoint("TOPLEFT", bar, "TOPLEFT", mine and -2 or -61, 3)
 	bar.LeftText, bar.RightText, bar.ManaBarText = pinned(), pinned(), pinned()
 	return bar
 end
@@ -384,22 +442,26 @@ PlayerFrame.PlayerFrameContent = {
 }
 PlayerName, PlayerLevelText, PlayerPVPTimerText = text(), text(), text()
 GameFontNormalSmall, GameFontNormalSmallOutline = { "small" }, { "small, with an edge" }
+GameFontHighlight, GameFontHighlightOutline = { "white" }, { "white, with an edge" }
 PlayerFrame_UpdateHealthBarVisuals = function()
 	local box = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.HealthBarsContainer
 	byGame = true
+	box:SetWidth(124)
 	box.HealthBar:SetHeight(20)
 	box.HealthBar:ClearAllPoints()
 	box.HealthBar:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 3)
 	box.HealthBarMask:SetHeight(32)
 	box.HealthBarMask:SetPoint("TOPLEFT", box.HealthBar, "TOPLEFT", -2, 6)
+	box.HealthBarMask:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health-Mask")
 	byGame = false
 end
 PlayerFrame_UpdateManaBarVisuals = function()
 	local bar = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.ManaBarArea.ManaBar
 	byGame = true
-	bar:SetHeight(10)
+	bar:SetSize(124, 10)
 	bar:SetPoint("TOPLEFT", 87, -61)
-	bar.ManaBarMask.high = 16
+	bar.ManaBarMask:SetSize(128, 16)
+	bar.ManaBarMask:SetAtlas(PlayerFrame.activeAlternatePowerBar and "Unit_BarMask" or "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Mask")
 	byGame = false
 end
 PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.PvpBackgroundIcon._scale = 0.8
@@ -425,9 +487,11 @@ local function targetLike(name, unit)
 		box.HealthBar:ClearAllPoints()
 		box.HealthBar:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 3)
 		box:SetHeight(15)
+		box:SetWidth(126)
 		box:SetPoint("BOTTOMRIGHT", art, "LEFT", 147, -9)
 		box.RightText:SetPoint("RIGHT", -3, 0)
-		box.HealthBarMask.high = 32
+		box.HealthBarMask:SetSize(128, 32)
+		box.HealthBarMask:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health-Mask")
 		box.HealthBarMask:SetPoint("TOPLEFT", -1, 9)
 		byGame = false
 	end
@@ -705,9 +769,38 @@ OverrideActionBar = frameStub("OverrideActionBar")
 local vehicleArt = tex()
 OverrideActionBar.GetRegions = function() return vehicleArt end
 -- Cast bars, as in Blizzard_UIPanels_Game: the icon is shown by the game's own rule, and asked again at every cast.
+local casts = {} -- what a unit casts: { name, text, craft, steady, spell }
+local function castInfo(unit) return casts[unit] or { name = "Fireball", text = "Fireball", steady = false } end
+UnitCastingInfo = function(unit)
+	local c = castInfo(unit)
+	return c.name, c.text, "icon of the spell", 0, 2000, c.craft, "id", c.steady, c.spell
+end
+UnitChannelInfo = function(unit)
+	local c = castInfo(unit)
+	return c.name, c.text, "icon of the spell", 0, 2000, c.craft, c.steady, c.spell
+end
 local function castBar(unit, look)
 	local b = frameStub()
 	b.unit, b.look = unit, look
+	b._fill, b.Text, b.CastTimeText = made(b, "Texture"), text(), text()
+	b.SetMinMaxValues = function(self, least, most)
+		self._least, self._most = least, most
+		if self._OnMinMaxChanged then self._OnMinMaxChanged(self, least, most) end
+	end
+	b.GetMinMaxValues = function(self) return self._least, self._most end
+	b.HandleCastStart = function(self, event)
+		local channel = event == "UNIT_SPELLCAST_CHANNEL_START"
+		local _, words, icon = (channel and UnitChannelInfo or UnitCastingInfo)(self.unit)
+		self:SetMinMaxValues(0, 2)
+		self:SetValue(channel and 2 or 0)
+		self.Text:SetText(words)
+		self.Icon:SetTexture(icon)
+		self.casting, self.channeling = not channel or nil, channel or nil
+		self:UpdateIconShown()
+	end
+	b.HandleCastDelayed = function() end
+	b.UpdateInterruptibleState = function(self) if self.casting or self.channeling then self:UpdateIconShown() end end
+	b.PlayFinishAnim, b.PlayInterruptAnims = function() end, function() end
 	b.Border, b.TextBorder, b.Background, b.BorderShield, b.Icon = tex(), tex(), tex(), tex(), tex()
 	b.Icon.GetWidth = function(self) return self._size and self._size[1] or 20 end
 	b.Icon.GetHeight = function(self) return self._size and self._size[2] or 20 end
@@ -718,14 +811,19 @@ local function castBar(unit, look)
 	b.UpdateShownState = function() end
 	b.SetCastTimeTextShown = function(self, on) self.showCastTimeSetting = on end
 	b:SetScript("OnEvent", function(self, event)
-		if event == "UNIT_SPELLCAST_START" then
-			self.casting = true
-			self.Icon._file = "icon of the spell"
-			self:UpdateIconShown()
-		elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
-			self.channeling = true
-			self:UpdateIconShown()
+		if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
+			self:HandleCastStart(event)
+		elseif event == "UNIT_SPELLCAST_DELAYED" then
+			self:HandleCastDelayed()
+		elseif event == "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" then
+			self:UpdateInterruptibleState(true)
+		elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+			self.Text:SetText("Interrupted")
+			self.casting, self.channeling = nil, nil
+			self:PlayInterruptAnims()
 		else
+			if self.casting then self:SetValue(2) end
+			if self.casting or self.channeling then self:PlayFinishAnim() end
 			self.casting, self.channeling = nil, nil
 		end
 	end)
@@ -773,6 +871,24 @@ end
 BuffFrame = frameStub("BuffFrame")
 BuffFrame.auraFrames = { auraButton(), { isAuraAnchor = true, Icon = frameStub() } }
 BuffFrame.UpdateAuraButtons = function() end
+DebuffFrame = frameStub("DebuffFrame")
+DebuffFrame.UpdateAuraButtons = function() end
+for _, f in ipairs({ BuffFrame, DebuffFrame }) do -- the icons hang from the arrow that folds them, the debuffs have none
+	f.AuraContainer = frameStub()
+	f.AuraContainer.isHorizontal = true
+	if f == BuffFrame then
+		f.CollapseAndExpandButton = frameStub()
+		f.CollapseAndExpandButton.GetWidth = function() return 15 end
+	end
+	f.UpdateAuraContainerAnchor = function(self)
+		local icons = self.AuraContainer
+		local corner = (icons.addIconsToTop and "BOTTOM" or "TOP") .. (icons.addIconsToRight and "LEFT" or "RIGHT")
+		local first = rawget(self, "CollapseAndExpandButton") or icons
+		first:ClearAllPoints()
+		first:SetPoint(corner, self, corner, 0, 0)
+	end
+	f:UpdateAuraContainerAnchor()
+end
 
 -- experience and reputation, as in Blizzard_StatusTrackingBar; the minimap
 local cvarText = false
@@ -824,6 +940,8 @@ do -- which bar it holds, and how it fades: as in StatusTrackingManager.lua
 	c.GetAlpha = function(self) return self.alpha end
 	local step = { to = 1, SetToAlpha = function(self, a) self.to = a end }
 	c.FadeInAnimation = { GetAnimations = function() return step end, HookScript = function(self, _, fn) self.done = fn end }
+	local out = { from = 1, SetFromAlpha = function(self, a) self.from = a end }
+	c.FadeOutAnimation, c.out = { GetAnimations = function() return out end }, out
 	c.ApplyPendingBarToShow = function(self)
 		for i, bar in pairs(self.bars) do bar:SetShown(i == self.pending) end
 	end
@@ -878,19 +996,44 @@ function rollLoot(n) -- GroupLootContainer_Update
 	BottomManagedFrameContainer:Layout()
 end
 MinimapCluster = frameStub("MinimapCluster")
-MinimapCluster.ZoneTextButton = { StateTexture = tex() }
+MinimapCluster.ZoneTextButton = frameStub()
+MinimapCluster.ZoneTextButton.StateTexture = tex()
+MinimapCluster.IndicatorFrame = frameStub()
+MinimapCluster.Tracking = frameStub()
+MinimapCluster.Tracking.Button = frameStub()
+MinimapCluster.Tracking.Button.StateTexture = tex()
 MinimapCluster.MinimapContainer = frameStub()
+MinimapCluster.MinimapContainer:SetSize(230, 258)
+MinimapCluster.SetHeaderUnderneath = function(self, below)
+	local c, zone, k = self.MinimapContainer, self.ZoneTextButton, self.MinimapContainer:GetScale()
+	if below then
+		c:SetPoint("BOTTOM", self, "BOTTOM", 10 / k, 30 / k)
+		zone:SetPoint("BOTTOM", self, "BOTTOM", -1, 8)
+		self.IndicatorFrame:SetPoint("BOTTOMLEFT", zone, "TOPLEFT", 0, 0)
+	else
+		c:SetPoint("TOP", self, "TOP", 10 / k, -30 / k)
+		zone:SetPoint("TOP", self, "TOP", 10, 0)
+		self.IndicatorFrame:SetPoint("TOPLEFT", zone, "BOTTOMLEFT", 0, 0)
+	end
+end
+MinimapCluster:SetHeaderUnderneath(false)
 MinimapCluster.DielFrame = frameStub()
+MinimapCluster.DielFrame:SetSize(42, 42)
 MinimapCluster.DielFrame:SetPoint("CENTER", MinimapCluster.MinimapContainer, "CENTER", 55, 86)
 local sunRing, sunFace = tex(), tex()
 sunRing._atlas, sunFace._atlas = "UI-HUD-Minimap-Frame-Cycle", "UI-HUD-Minimap-DayCycle"
 MinimapCluster.DielFrame.GetRegions = function() return sunFace, sunRing end
-MinimapCluster.UpdateMinimapConfig = function() Minimap:SetMaskTexture("ui-hud-minimap-frame-generic-mask") end
+MinimapCluster.UpdateMinimapConfig = function(self)
+	Minimap:SetMaskTexture("ui-hud-minimap-frame-generic-mask")
+	self.MinimapContainer:SetSize(230, 258)
+end
 MinimapCluster.SetEditModeScale = function(self, k)
 	self.MinimapContainer:SetScale(k)
+	self.DielFrame:SetScale(1 / k)
 	self.DielFrame:SetPoint("CENTER", self.MinimapContainer, "CENTER", 55 * k, 86 * k)
 end
-GameTimeFrame = { StateTexture = tex() }
+GameTimeFrame = frameStub("GameTimeFrame")
+GameTimeFrame.StateTexture = tex()
 AddonCompartmentFrame = frameStub("AddonCompartmentFrame")
 AddonCompartmentFrame.StateTexture = tex()
 AddonCompartmentFrame.registeredAddons = { {} }
@@ -965,8 +1108,15 @@ end
 function EventRegistry:TriggerEvent(event, ...)
 	for _, c in ipairs(self.list[event] or {}) do c.fn(c.owner, ...) end
 end
-Enum = { EditModeSystem = { UnitFrame = 3, ActionBar = 0, CastBar = 1 }, EditModeActionBarSystemIndices = { MainBar = 1, Bar2 = 2, Bar3 = 3, RightBar1 = 4,
+Enum = { StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 }, EditModeSystem = { UnitFrame = 3, ActionBar = 0, CastBar = 1 }, EditModeActionBarSystemIndices = { MainBar = 1, Bar2 = 2, Bar3 = 3, RightBar1 = 4,
 	RightBar2 = 5, ExtraBar1 = 6, ExtraBar2 = 7, ExtraBar3 = 8, StanceBar = 11, PetActionBar = 12 }, EditModeUnitFrameSystemIndices = { Player = 1, Target = 2, Focus = 3, Party = 4, Pet = 8 } }
+-- The game's layouts of Edit Mode, without its own ones, as it gives them: a new list each time
+editLayouts = { active = 1, names = {} }
+C_EditMode = { GetLayouts = function()
+	local list = {}
+	for i, name in ipairs(editLayouts.names) do list[i] = { layoutName = name } end
+	return { activeLayout = editLayouts.active, layouts = list }
+end }
 local function library(lem)
 	lem.SettingType = { Checkbox = "check", Slider = "slider", Dropdown = "dropdown", Expander = "expander" }
 	lem.systems, lem.systemButtons, lem.boxes, lem.callbacks, lem.frameSelections = {}, {}, {}, {}, {}
@@ -1255,34 +1405,55 @@ do
 		local s = standIn()
 		if not (s and s._shown) then return false end
 		local top, high = 46 - s._point[5], s._size[2]
-		return math.abs(top + high * 3.5 / 20 - first) < 0.3 and math.abs(top + high * 16.5 / 20 - last) < 0.3
+		return near(top + high * 4 / 20, first) and near(top + high * 16.25 / 20, last)
 	end
-	-- From the top of the frame to what is seen of a bar, and to the shape it is cut in: they have to be the same strip.
-	local function seen(top, high) return top + high * 3.5 / 20, top + high * 16.5 / 20 end
+	-- From the top of the frame to what is seen of a bar (its picture is one colour from 4 to 16.25 of its 20), and to the shape
+	-- it is cut in (all of it is open): they have to be the same strip.
 	local function check(box, top, first, last, what)
-		local high = box.HealthBar.high
-		local from, to = seen(top, high)
-		expect(math.abs(from - first) < 0.3 and math.abs(to - last) < 0.3, what)
+		local high, m = box.HealthBar.high, box.HealthBarMask
+		local over = m.points.TOPLEFT[4] - (box == mine and 0 or 3) -- how far over the bar the shape begins (a target's hangs on the box)
+		expect(near(top + high * 4 / 20, first) and near(top + high * 16.25 / 20, last)
+			and near(top - over, first) and near(top - over + m.high, last) and m._atlas == "SquareMask", what)
 	end
 	local function myTop() return 46 - mine.HealthBar.points.TOPLEFT[4] end
 	local function theirTop() return (theirs.points.TOPLEFT and -theirs.points.TOPLEFT[4] or 44) - bar.points.TOPLEFT[4] end
 	fire("PLAYER_TARGET_CHANGED")
 	TargetFrame:UpdateHealthBarVisuals()
-	check(mine, myTop(), 28.5, 60.4, "a new install: nothing between the two bars")
+	check(mine, myTop(), 26.5, 60.6, "a new install: nothing between the two bars")
 	ns.frameSet("player", "between", "metal")
-	check(mine, myTop(), 28.5, 59.5, "your bar fills the room of the name and its own")
-	check(theirs, theirTop(), 27, 57.3, "your target's too")
-	expect(near(mine.HealthBarMask.high / 32, mine.HealthBar.high / 20) and near(mine.HealthBarMask.points.TOPLEFT[4], 6 * mine.HealthBar.high / 20)
-		and near(theirs.HealthBarMask.high / 32, bar.high / 20) and near(theirs.HealthBarMask.points.TOPLEFT[4] - 3, 6 * bar.high / 20),
-		"the shape they are cut in grew with them")
+	check(mine, myTop(), 26.5, 60.2, "your bar fills the room of the name and its own")
+	check(theirs, theirTop(), 24.5, 58.2, "your target's too")
+	do -- from side to side: the bright metal begins at 88 and 210.5, a target's at 23 and 145; the bars reach 1 under the metal at both
+		local function wide(left, b, from, to, of) return left + b.wide * from / of, left + b.wide * to / of end
+		local function same2(a, b, c, d) return near(a, c) and near(b, d) end
+		local myEnd, hisEnd = gameWidens(mine), gameWidens(theirs)
+		local power, his = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.ManaBarArea.ManaBar, TargetFrame.TargetFrameContent.TargetFrameContentMain.ManaBar
+		local x = 87 + mine.HealthBar.points.TOPLEFT[3]
+		expect(same2(87, 211.5, wide(x, mine.HealthBar, 2, 122, 124)) and same2(87, 211.5, wide(x + mine.HealthBarMask.points.TOPLEFT[3], mine.HealthBarMask, 0, 1, 1)),
+			"it fills the box from side to side, its shape too, also after the game gave it the width of its box again")
+		x = power.points.TOPLEFT[3]
+		expect(same2(87, 211.5, wide(x, power, 2, 122, 124)) and same2(87, 211.5, wide(x + power.ManaBarMask.points.TOPLEFT[3], power.ManaBarMask, 0, 1, 1)),
+			"and so does the mana bar: both begin and end in one line")
+		x = theirs.points.TOPLEFT[3]
+		expect(same2(22, 146, wide(x, bar, 3, 123, 126)) and same2(22, 146, wide(x + theirs.HealthBarMask.points.TOPLEFT[3], theirs.HealthBarMask, 0, 1, 1)),
+			"your target's health")
+		x = hisEnd + his.points.TOPRIGHT[3] - his.wide
+		expect(same2(22, 146, wide(x, his, 7, 127, 134)) and same2(22, 146, wide(x + his.ManaBarMask.points.TOPLEFT[3], his.ManaBarMask, 0, 1, 1))
+			and his.ManaBarMask._atlas == power.ManaBarMask._atlas and theirs.HealthBarMask._atlas == mine.HealthBarMask._atlas, "and their mana")
+		expect(his._level == TargetFrame.TargetFrameContent.TargetFrameContentMain:GetFrameLevel(), "on one level: the metal lies over both")
+		expect(near(x + his.LeftText.points.LEFT[3], 27) and near(x + his.wide + his.RightText.points.RIGHT[3], 141)
+			and near(theirs.points.TOPLEFT[3] + theirs.LeftText.points.LEFT[3], 27) and near(hisEnd + theirs.RightText.points.RIGHT[3], 141)
+			and near(87 + mine.LeftText.points.LEFT[3], 92) and near(myEnd + mine.RightText.points.RIGHT[3], 206.5)
+			and near(87 + power.points.TOPLEFT[3] - 87 + power.LeftText.points.LEFT[3], 92), "the numbers of both bars in one line, as far from the metal on either side")
+	end
 	expect(ground(PlayerFrame.PlayerFrameContainer)._shown == true and ground(art)._shown == true and same(ground(art)._color, 0.24, 0.24, 0.24), "the game's own ground behind them, nearly black")
-	expect(PlayerName._font == GameFontNormalSmallOutline and same(PlayerName._textColor, 1, 1, 1) and same(targetName._textColor, 1, 1, 1)
-		and strip._alpha == 0, "the names are white with an edge, and there is no strip behind them")
+	expect(PlayerName._font == GameFontNormalSmall and same(PlayerName._textColor, 1, 1, 1) and same(targetName._textColor, 1, 1, 1)
+		and strip._alpha == 0, "the names are white, in the game's own soft letters, and there is no strip behind them")
 	local middle = (-theirs.points.TOPLEFT[4] + 59) / 2
 	expect(near(middle - theirs.RightText.points.RIGHT[4], 51.5) and near(middle - theirs.DeadText.points.CENTER[4], 51.5)
-		and theirs.RightText.points.RIGHT[3] == -3 and mine.RightText.points.RIGHT[4] == 0, "the numbers stay in the lower half")
+		and mine.RightText.points.RIGHT[4] == 0, "the numbers stay in the lower half")
 	do -- how much is left
-		local BRIGHT = "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health-Status"
+		local BRIGHT = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health-Status"
 		local function piece(parent, atlas)
 			for _, f in ipairs(frames) do if f._parent == parent and f._type == "Texture" and f._atlas == atlas then return f end end
 		end
@@ -1299,8 +1470,79 @@ do
 		expect(mineFill._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health" and mineFill._mask == nil, "without a colour: the game's green")
 		ns.frameSet("player", "classHealth", true)
 		expect(mineFill._atlas == BRIGHT and mineFill._mask ~= nil, "and back")
-		local light = piece(mine.HealthBar, "UI-CastingBar-Pip")
-		expect(light._shown == true and light._point[2] == mineFill and light._mask == mineFill._mask, "a light at its end")
+		local light
+		for _, f in ipairs(frames) do if f._parent == mine.HealthBar and f._file == "Interface\\RaidFrame\\Shield-Overshield" then light = f end end
+		expect(light._shown == true and light._point[2] == mineFill and light._mask == mineFill._mask and light._alpha == 0.4, "a light at its end")
+		do -- what was lost stays for a moment, and the light flares up
+			local art2 = PlayerFrame.PlayerFrameContainer
+			local function trailOf(of) for _, f in ipairs(frames) do if f._parent == of and f._type == nil and f._fill and f._fill._atlas == BRIGHT then return f end end end
+			local function flare(of) for _, f in ipairs(frames) do if f._parent == of and f._type == "AnimationGroup" then return f end end end
+			local trail, his = trailOf(art2), trailOf(art)
+			expect(trail and trail._shown and his and his._shown and trail:GetFrameLevel() == art2:GetFrameLevel() and trail._fill._mask._atlas == "SquareMask",
+				"a pale bar behind the health, on the level of what is behind it, in the shape of the ground")
+			local ground2 = ground(art2)
+			expect(near(trail._fill._mask._size[1], ground2._size[1]) and near(trail._fill._mask._size[2], ground2._size[2]) and near(trail._fill._mask._point[5], ground2._point[5]), "just as big")
+			local held = timers -- (what others wait for is not for this test to use up)
+			timers = {}
+			ns.HealthBar.fresh(mine.HealthBar)
+			ns.HealthBar.fresh(bar)
+			clock = clock + 5
+			mine.HealthBar:SetValue(900)
+			runTimers(3)
+			clock, flare(light)._playing = clock + 5, false
+			mine.HealthBar:SetValue(600)
+			expect(trail._value == 900 and flare(light)._playing == true, "health is lost: it stays where it was, and the light flares up")
+			mine.HealthBar:SetValue(500)
+			expect(trail._value == 900, "still")
+			runTimers(1)
+			expect(trail._value == 500 and trail._how == 1, "then it runs out to what is left now, in one go")
+			clock = clock + 5
+			mine.HealthBar:SetValue(HIDDEN)
+			runTimers(1)
+			expect(trail._value == HIDDEN and trail._how == 1 and #errors == 0, "a hidden number in a fight: only handed on")
+			-- another target
+			clock = clock + 5
+			bar:SetValue(80)
+			runTimers(1)
+			clock = clock + 5
+			bar:SetValue(40)
+			clock = clock + 0.1
+			fire("PLAYER_TARGET_CHANGED")
+			bar:SetValue(100)
+			expect(his._value == 100 and his._how == nil, "another target: nothing was lost, it is there at once")
+			runTimers(2)
+			expect(his._value == 100 and his._how == nil, "and what the one before lost is forgotten")
+			-- off and on
+			ns.frameSet("player", "trail", false)
+			expect(trail._shown == false and his._shown == true and mine.PlayerFrameHealthBarAnimatedLoss._alpha == 1, "off for you: the game's own red one is back")
+			flare(light)._playing = false
+			clock = clock + 5
+			mine.HealthBar:SetValue(700)
+			expect(flare(light)._playing == false and light._shown == true, "the light stays, and stays calm")
+			ns.frameSet("player", "trail", true)
+			expect(trail._shown == true and trail._value == 700 and trail._how == nil and mine.PlayerFrameHealthBarAnimatedLoss._alpha == 0, "on: from where the health is")
+			runTimers(2)
+			-- the soft edge
+			local function shades(of)
+				local list = {}
+				for _, f in ipairs(frames) do if f._parent == of and f._layer == "ARTWORK 1" and f._atlas and f._atlas:find("InnerShadow", 1, true) then list[#list + 1] = f end end
+				return list
+			end
+			local main = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain
+			local e = shades(main)
+			expect(#e == 4 and e[1]._shown and e[4]._shown and #shades(TargetFrame.TargetFrameContent.TargetFrameContentMain) == 4, "a soft edge over and under each of the two bars")
+			expect(near(e[1]._point[4], 88) and near(e[1]._size[1], 122.5) and near(-e[1]._point[5], 27.5) and near(-e[4]._point[5] + e[4]._size[2], 71), "from the metal to the metal")
+			expect(near(-e[2]._point[5] + e[2]._size[2], 60.2) and near(-e[3]._point[5], 61.8), "and where the two bars meet, here at the border between them")
+			-- a bright bar
+			units.player.class, units.player.was = "PRIEST", units.player.class
+			ns.apply()
+			expect(PlayerName._font == GameFontNormalSmallOutline and same(PlayerName._textColor, 1, 1, 1), "a priest's bar is white: there the name has an edge")
+			units.player.class, units.player.was = units.player.was, nil
+			ns.apply()
+			expect(PlayerName._font == GameFontNormalSmall and same(PlayerName._textColor, 1, 1, 1), "and back")
+			fire("PLAYER_TARGET_CHANGED")
+			for _, fn in ipairs(held) do timers[#timers + 1] = fn end
+		end
 		local red, theirRed = piece(PlayerFrame.PlayerFrameContainer, "widgetstatusbar-fill-white"), piece(art, "widgetstatusbar-fill-white")
 		mine.HealthBar:SetValue(700)
 		expect(red._shown == true and red._alpha == HIDDEN and #errors == 0, "what is empty is as red as the game says, by a number we never see")
@@ -1326,21 +1568,82 @@ do
 		expect(red._alpha == 0, "it can be turned off")
 		ns.frameSet("player", "lowHealth", true)
 		expect(red._alpha == HIDDEN, "and on")
+		do -- which way they fill: a target's and a focus's as the mirror image of yours
+			local main, focus = TargetFrame.TargetFrameContent.TargetFrameContentMain, FocusFrame.TargetFrameContent.TargetFrameContentMain
+			local fill = bar._fill
+			local function made(of, what) for _, f in ipairs(frames) do if f._parent == of and what(f) then return f end end end
+			local shine = made(bar, function(f) return f._file == "Interface\\RaidFrame\\Shield-Overshield" end)
+			local tail = made(art, function(f) return f._kind == "StatusBar" and f._fill and f._fill._atlas == BRIGHT end)
+			expect(bar._reverse == true and main.ManaBar._reverse == true and focus.HealthBarsContainer.HealthBar._reverse == true and focus.ManaBar._reverse == true
+				and not mine.HealthBar._reverse and not PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.ManaBarArea.ManaBar._reverse,
+				"a target and a focus: health and mana from the portrait to the left, yours to the right")
+			expect(tail._reverse == true and shine._point[1] == "RIGHT" and shine._point[2] == fill and shine._point[3] == "LEFT" and shine._point[4] == 6.5
+				and shine._coords[1] == 1 and shine._coords[2] == 0 and light._point[1] == "LEFT" and light._point[3] == "RIGHT", "the trail and the light go with it")
+			-- a heal of yours, one of somebody else, a shield: each on the end of the one before
+			local my, other, less, shield = bar.MyHealPredictionBar, bar.OtherHealPredictionBar, bar.HealAbsorbBar, bar.TotalAbsorbBar
+			local function hangs(piece, on, dir)
+				local a, b = piece.FillMask.points[dir and "TOPRIGHT" or "TOPLEFT"], piece.FillMask.points[dir and "BOTTOMRIGHT" or "BOTTOMLEFT"]
+				return piece.FillMask:GetNumPoints() == 2 and a and b and a[1] == on and b[1] == on and a[2] == (dir and "TOPLEFT" or "TOPRIGHT")
+					and b[2] == (dir and "BOTTOMLEFT" or "BOTTOMRIGHT")
+			end
+			local function heal(share)
+				local at = my:UpdateFillPosition(fill, 10, share)
+				at = other:UpdateFillPosition(at, 5, 0)
+				shield:UpdateFillPosition(at, 20)
+			end
+			local function place(piece) return piece.FillMask.points.TOPRIGHT[1] end
+			local function reaches(piece, before, share) -- its place is made by a bar nobody sees, as far in as the hidden number says
+				local tex = place(piece)
+				local p = tex._parent
+				return p._parent == piece and p._alpha == 0 and p._reverse == true and p._least == -1 and p._most == 0 and rawequal(p._value, share)
+					and p._fill == tex and p._point[1] == "BOTTOMLEFT" and p._point[2] == before and p._point[3] == "BOTTOMLEFT" and p._point[4] == 0
+					and near(p._wide, bar:GetWidth()) and hangs(piece, tex, true)
+			end
+			heal(0)
+			expect(reaches(my, fill, 0) and reaches(other, my.FillMask, 0) and hangs(shield, other.FillMask, true), "heals and shields go on from the end of the health, to the left")
+			combat = true
+			heal(HIDDEN)
+			less:UpdateFillPosition(fill, HIDDEN, HIDDEN)
+			expect(reaches(my, fill, HIDDEN) and reaches(less, fill, HIDDEN) and #errors == 0, "in a fight too: what the game hides is only handed on")
+			my:UpdateFillPosition(fill, 0, 0)
+			shield:UpdateFillPosition(fill, 20)
+			expect(my._shown == false and hangs(shield, fill, true), "a shield alone: on the end of the health")
+			local over, under, near1, far1 = bar.OverAbsorbGlow, bar.OverHealAbsorbGlow, less.LeftShadow, less.RightShadow
+			local function at(t, point, on, onPoint, x, from)
+				local p = t.points["TOP" .. point]
+				return t:GetNumPoints() == 2 and p and p[1] == on and p[2] == "TOP" .. onPoint and p[3] == x and t.points["BOTTOM" .. point][3] == x and t._coords[1] == from
+			end
+			expect(at(over, "RIGHT", bar, "LEFT", 7, 1) and at(under, "LEFT", bar, "RIGHT", -7, 1) and at(near1, "RIGHT", less.FillMask, "RIGHT", 0, 1)
+				and at(far1, "RIGHT", less.FillMask, "LEFT", 8, 0), "and the lights and shadows at their ends")
+			-- as the game has it
+			ns.frameSet("target", "outwards", false)
+			expect(bar._reverse == false and main.ManaBar._reverse == false and tail._reverse == false and shine._point[1] == "LEFT" and shine._point[4] == -6.5
+				and shine._coords[1] == 0 and focus.HealthBarsContainer.HealthBar._reverse == true and #errors == 0, "turned off for your target, in a fight: to the right again, your focus is not touched")
+			heal(0)
+			expect(hangs(my, fill) and hangs(other, my.FillMask) and hangs(shield, other.FillMask), "heals and shields where the game puts them")
+			expect(at(over, "LEFT", bar, "RIGHT", -7, 0) and at(under, "RIGHT", bar, "LEFT", 7, 0) and at(near1, "LEFT", less.FillMask, "LEFT", 0, 0)
+				and at(far1, "LEFT", less.FillMask, "RIGHT", -8, 1), "and the lights and shadows")
+			ns.frameSet("target", "outwards", true)
+			expect(bar._reverse == true and tail._reverse == true and shine._point[1] == "RIGHT", "and on")
+			combat = false
+			local on
+			for _, o in ipairs(ns.FRAME_OPTIONS) do if o.name == "outwards" then on = o.on end end
+			expect(on.target and on.focus and not on.player and not on.party and db.frames.player.outwards == nil, "a setting of these two only")
+		end
 		units.target = before
 		fire("PLAYER_TARGET_CHANGED")
 	end
 	combat = true
 	TargetFrame:UpdateHealthBarVisuals()
-	check(theirs, theirTop(), 27, 57.3, "another target in a fight: the game lays the bar anew, it stays as tall")
-	expect(near(theirs.HealthBarMask.high / 32, bar.high / 20) and near(theirs.HealthBarMask.points.TOPLEFT[4] - 3, 6 * bar.high / 20)
-		and near(middle - theirs.RightText.points.RIGHT[4], 51.5), "with its shape and its numbers")
+	check(theirs, theirTop(), 24.5, 58.2, "another target in a fight: the game lays the bar anew, it stays as tall")
+	expect(near(middle - theirs.RightText.points.RIGHT[4], 51.5) and theirs.HealthBarMask._atlas == mine.HealthBarMask._atlas, "with its shape and its numbers")
 	do
 		local behind, red = ground(PlayerFrame.PlayerFrameContainer), nil
 		for _, f in ipairs(frames) do if f._parent == PlayerFrame.PlayerFrameContainer and f._atlas == "widgetstatusbar-fill-white" then red = f end end
 		expect(standIn() == nil, "(no bar of ours stands over yours as long as yours is tall)")
 		PlayerFrame_UpdateHealthBarVisuals()
 		local s = standIn()
-		expect(#errors == 0 and mine.HealthBar.high == 20 and standsFrom(28.5, 59.5) and behind._shown == true, "yours laid anew in a fight: the game's waits, one of ours stands over it as tall as it was")
+		expect(#errors == 0 and mine.HealthBar.high == 20 and standsFrom(26.5, 60.2) and behind._shown == true, "yours laid anew in a fight: the game's waits, one of ours stands over it as tall as it was")
 		local a, b = s._bar, mine.HealthBar._bar
 		expect(same(a, b[1], b[2], b[3]) and s._fill._atlas == mine.HealthBar._fill._atlas and s._fill._mask._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health"
 			and s:GetFrameLevel() == mine.HealthBar:GetFrameLevel(), "in its colour, its picture and its shape")
@@ -1353,23 +1656,23 @@ do
 		ns.frameSet("player", "bigHealth", false)
 		expect(#errors == 0 and s._shown == false and behind._shown == false, "the tall bar switched off in a fight: the game's")
 		ns.frameSet("player", "bigHealth", true)
-		expect(standsFrom(28.5, 59.5) and behind._shown == true, "and on")
+		expect(standsFrom(26.5, 60.2) and behind._shown == true, "and on")
 		PlayerFrame.state = "vehicle"
 		PlayerFrame_UpdateHealthBarVisuals()
 		expect(#errors == 0 and s._shown == false and behind._shown == false and red._shown == false, "into a vehicle: the game's frame, nothing of ours")
 		PlayerFrame.state = "player"
 		PlayerFrame_UpdateHealthBarVisuals()
-		expect(#errors == 0 and standsFrom(28.5, 59.5) and behind._shown == true and red._shown == true, "out of it in the same fight: tall again")
+		expect(#errors == 0 and standsFrom(26.5, 60.2) and behind._shown == true and red._shown == true, "out of it in the same fight: tall again")
 	end
 	ns.frameSet("target", "bigHealth", false)
 	expect(#errors == 0 and bar.high > 40 and theirs.points.TOPLEFT ~= nil, "switched off in a fight: nothing that is protected moves")
 	combat = false
 	fire("PLAYER_REGEN_ENABLED")
-	check(mine, myTop(), 28.5, 59.5, "after the fight yours is tall again")
+	check(mine, myTop(), 26.5, 60.2, "after the fight yours is tall again")
 	expect(standIn()._shown == false and ground(PlayerFrame.PlayerFrameContainer)._shown == true, "and the one of ours is gone")
-	expect(bar.high == 20 and theirs.points.TOPLEFT == nil and theirs.points.BOTTOMRIGHT[3] == 147 and theirs.HealthBarMask.high == 32
-		and theirs.HealthBarMask.points.TOPLEFT[4] == 9 and theirs.RightText.points.RIGHT[4] == 0 and ground(art)._shown == false, "and your target's as the game made it")
-	expect(targetName._font == GameFontNormalSmall and same(targetName._textColor, 1, 0.82, 0) and strip._alpha == 1 and PlayerName._font == GameFontNormalSmallOutline,
+	expect(bar.high == 20 and theirs.points.TOPLEFT == nil and theirs.points.BOTTOMRIGHT[3] == 147 and theirs.HealthBarMask.high == 32 and theirs.HealthBarMask.wide == 128 and bar.wide == 126
+		and theirs.HealthBarMask._atlas == "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health-Mask" and theirs.HealthBarMask.points.TOPLEFT[4] == 9 and theirs.RightText.points.RIGHT[4] == 0 and ground(art)._shown == false, "and your target's as the game made it")
+	expect(targetName._font == GameFontNormalSmall and same(targetName._textColor, 1, 0.82, 0) and strip._alpha == 1 and PlayerName._font == GameFontNormalSmall and same(PlayerName._textColor, 1, 1, 1),
 		"with its name in the game's gold, on its strip")
 	TargetFrame:UpdateHealthBarVisuals()
 	expect(theirs.HealthBarMask.high == 32 and theirs.RightText.points.RIGHT[4] == 0, "and the game's stays the game's")
@@ -1378,18 +1681,27 @@ do
 	expect(mine.HealthBar.high == 20 and ground(PlayerFrame.PlayerFrameContainer)._shown == false, "in a vehicle the frame is another picture: as the game has it")
 	PlayerFrame.state = "player"
 	PlayerFrame_UpdateHealthBarVisuals()
-	check(mine, myTop(), 28.5, 59.5, "out of it: tall again")
+	check(mine, myTop(), 26.5, 60.2, "out of it: tall again")
 	do
 		local power, his = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.ManaBarArea.ManaBar, TargetFrame.TargetFrameContent.TargetFrameContentMain.ManaBar
 		local container = PlayerFrame.PlayerFrameContainer
-		-- the shape is cut to the bar: 3 of its 16 over it, 10 of them seen
-		local function fits(b, high)
+		-- From the top of the frame: where what is seen of a mana bar begins and ends (1.25 to 9 of its 10), and the shape it is cut in.
+		local function fits(b, top, from, to)
 			local m = b.ManaBarMask
-			return near(b.high, high) and near(m.high * 10 / 16, high) and near(m.points.TOPLEFT[4], m.high * 3 / 16)
+			local shape = top - m.points.TOPLEFT[4]
+			return near(top + b.high * 0.125, from) and near(top + b.high * 0.9, to) and near(shape, from) and near(shape + m.high, to)
 		end
-		-- from the top of the frame: where a mana bar begins and ends
-		local function mineAt(from, to) return fits(power, to - from) and near(-power.points.TOPLEFT[4], from) end
-		local function hisAt(from, to) return fits(his, to - from) and near(59 - his.points.TOPRIGHT[4], from) end
+		local function mineAt(from, to) return fits(power, -power.points.TOPLEFT[4], from, to) end
+		local function hisAt(from, to) return fits(his, 59 - his.points.TOPRIGHT[4], from, to) end
+		local function myOwn() -- the game's
+			return power.high == 10 and power.wide == 124 and power.points.TOPLEFT[3] == 87 and power.points.TOPLEFT[4] == -61 and power.ManaBarMask.high == 16
+				and power.ManaBarMask.wide == 128 and power.ManaBarMask.points.TOPLEFT[3] == -2 and power.ManaBarMask.points.TOPLEFT[4] == 3
+				and power.ManaBarMask._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana-Mask"
+		end
+		local function hisOwn()
+			return his.high == 10 and his.wide == 134 and his.points.TOPRIGHT[3] == 4 and his.points.TOPRIGHT[4] == -1 and his.ManaBarMask.high == 16 and his.ManaBarMask.wide == 256
+				and his.ManaBarMask.points.TOPLEFT[3] == -61 and his.ManaBarMask._atlas == "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Mana-Mask" and his.LeftText.points.LEFT[3] == 6
+		end
 		-- the pieces of a frame's foot that are seen: the corners and the edge are 6.5 high; how far down is the edge
 		local function feet(of)
 			local n, low = 0, nil
@@ -1404,23 +1716,23 @@ do
 				if f._parent == of and f._atlas == "UI-CastingBar-Background" then seen = seen + 1 if seen == 2 then return f end end
 			end
 		end
-		expect(mineAt(61, 71) and hisAt(60, 70), "(the target's name is on its strip here: its mana bar is the game's)")
+		expect(mineAt(61.8, 72) and hisOwn(), "(the target's name is on its strip here: its mana bar is the game's)")
 		ns.frameSet("target", "bigHealth", true)
-		expect(ns.db.frames.player.between == "metal" and mineAt(61, 71) and hisAt(60, 70) and not under(container)._shown and feet(container) == 0, "with the border between them the mana bars are the game's")
+		expect(ns.db.frames.player.between == "metal" and mineAt(61.8, 72) and hisAt(59.8, 70) and under(container)._shown and feet(container) == 0, "with the border between them the mana bars fill their own room")
 		ns.frameSet("player", "manaTall", 1.6)
 		expect(ns.db.frames.target.manaTall == 1.6 and ns.db.frames.focus.manaTall == 1, "one step for you and your target, not for your focus")
-		expect(mineAt(61, 77) and near(power.FullPowerFrame.high, 16) and hisAt(60, 76) and theirs.points.BOTTOMRIGHT[4] == -9, "taller: their heads where they were, their feet lower")
-		check(mine, myTop(), 28.5, 59.5, "and the health bar stays as it was")
-		check(theirs, theirTop(), 27, 57.3, "your target's too")
-		expect(mine.RightText.points.RIGHT[4] == 0 and under(container)._shown and near(under(container)._size[2], 16), "with its numbers; a ground behind what is new")
+		expect(mineAt(61.8, 78) and near(power.FullPowerFrame.high, power.high) and hisAt(59.8, 76) and theirs.points.BOTTOMRIGHT[4] == -9, "taller: their heads where they were, their feet lower")
+		check(mine, myTop(), 26.5, 60.2, "and the health bar stays as it was")
+		check(theirs, theirTop(), 24.5, 58.2, "your target's too")
+		expect(mine.RightText.points.RIGHT[4] == 0 and under(container)._shown and near(under(container)._size[2], 78 - 61.8), "with its numbers; a ground behind what is new")
 		local n, low = feet(container)
 		expect(n == 3 and near(low, 75.5), "the foot of your frame goes down with it")
 		n, low = feet(art)
 		expect(n == 3 and near(low, 73.5), "and that of your target's")
 		combat = true
 		TargetFrame:UpdateHealthBarVisuals()
-		expect(#errors == 0 and hisAt(60, 76) and feet(art) == 3, "another target in a fight: nothing slips")
-		check(theirs, theirTop(), 27, 57.3, "neither does the health bar")
+		expect(#errors == 0 and hisAt(59.8, 76) and feet(art) == 3, "another target in a fight: nothing slips")
+		check(theirs, theirTop(), 24.5, 58.2, "neither does the health bar")
 		art.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-MinusMob-PortraitOn")
 		expect(feet(art) == 0 and not under(art)._shown and #errors == 0, "a small creature has no mana: no foot, in a fight too")
 		art.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-Rare-PortraitOn")
@@ -1428,19 +1740,19 @@ do
 		art.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn")
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
-		expect(#errors == 0 and mineAt(61, 71) and feet(container) == 0, "the game lays yours anew in a fight: its mana bar until the end of it, foot and all")
-		expect(standsFrom(28.5, 59.5), "with a tall health bar over it")
+		expect(#errors == 0 and myOwn() and power.LeftText.points.LEFT[3] == 5 and feet(container) == 0, "the game lays yours anew in a fight: its mana bar until the end of it, foot and all")
+		expect(standsFrom(26.5, 60.2), "with a tall health bar over it")
 		PlayerFrame.activeAlternatePowerBar = {}
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
-		expect(#errors == 0 and standsFrom(28.5, 59.5) and feet(container) == 0, "with a third bar too")
+		expect(#errors == 0 and standsFrom(27, 60.7) and feet(container) == 0, "with a third bar too, half a unit lower as its picture")
 		PlayerFrame.activeAlternatePowerBar = nil
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
 		combat = false
 		fire("PLAYER_REGEN_ENABLED")
-		expect(mineAt(61, 77) and feet(container) == 3, "then taller again")
-		check(mine, myTop(), 28.5, 59.5, "with the health bar over it")
+		expect(mineAt(61.8, 78) and feet(container) == 3, "then taller again")
+		check(mine, myTop(), 26.5, 60.2, "with the health bar over it")
 		-- what the game hangs under the frames
 		local buffs = TargetFrame.TargetFrameContent.TargetFrameContentContextual.Auras
 		TargetFrame:AnchorAuraContainer()
@@ -1463,32 +1775,87 @@ do
 		PlayerFrame.activeAlternatePowerBar = {}
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
-		expect(mineAt(61, 71) and feet(container) == 0, "a druid in a form has a third bar there: the game's room for it")
+		expect(mineAt(62.3, 73) and feet(container) == 0 and power.ManaBarMask._atlas == "SquareMask",
+			"a druid in a form has a third bar there: the room its picture has for it")
 		PlayerFrame.activeAlternatePowerBar = nil
 		PlayerFrame.state = "vehicle"
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
-		expect(mineAt(61, 71) and near(power.FullPowerFrame.high, 10) and feet(container) == 0, "in a vehicle: as the game has it")
+		expect(myOwn() and power.LeftText.points.LEFT[3] == 2 and mine.LeftText.points.LEFT[3] == 2 and near(power.FullPowerFrame.high, 10) and feet(container) == 0, "in a vehicle: as the game has it")
 		PlayerFrame.state = "player"
 		PlayerFrame_UpdateHealthBarVisuals()
 		PlayerFrame_UpdateManaBarVisuals()
-		expect(mineAt(61, 77), "and out of it")
+		expect(mineAt(61.8, 78), "and out of it")
 		ns.frameSet("player", "bigHealth", false)
-		expect(mineAt(61, 71) and mine.HealthBar.high == 20 and feet(container) == 0, "the name in its strip: the game's frame")
+		expect(myOwn() and mine.HealthBar.high == 20 and mine.HealthBar.wide == 124 and mine.HealthBarMask.wide == 128 and feet(container) == 0, "the name in its strip: the game's frame")
 		ns.frameSet("player", "bigHealth", true)
-		expect(mineAt(61, 77), "the name in the bar again: taller")
+		expect(mineAt(61.8, 78), "the name in the bar again: taller")
 		-- what is between the two bars
 		ns.frameSet("player", "between", "none")
 		expect(ns.db.frames.target.between == "none" and ns.db.frames.focus.between == "none", "what is between them is one step for the two as well")
-		check(mine, myTop(), 28.5, 60.4, "nothing: the health bar goes to the middle of the metal")
-		expect(mineAt(59.4, 77) and hisAt(57.4, 76) and near(under(container)._size[2], 77 - 60.4), "the mana bar from there on")
+		check(mine, myTop(), 26.5, 60.6, "nothing: the health bar goes to the middle of the metal")
+		expect(mineAt(60.2, 78) and hisAt(58.2, 76) and near(under(container)._size[2], 78 - 60.6), "the mana bar from there on")
 		ns.frameSet("target", "manaTall", 1)
-		expect(mineAt(59.4, 71) and hisAt(57.4, 70) and under(container)._shown and feet(container) == 0 and feet(art) == 0, "at the game's height too, and there the foot is the game's")
+		expect(mineAt(60.2, 72) and hisAt(58.2, 70) and under(container)._shown and feet(container) == 0 and feet(art) == 0, "at the game's height too, and there the foot is the game's")
 		ns.frameSet("player", "between", "line")
-		expect(mineAt(60.5, 71), "a line: a little apart")
-		check(mine, myTop(), 28.5, 60, "both of them")
+		expect(mineAt(61, 72), "a line: a little apart")
+		check(mine, myTop(), 26.5, 59.8, "both of them")
 		ns.frameSet("player", "between", "none")
 		expect(near(PlayerBottomManagedFrameContainer._point[5], 25) and near(buffs._point[5], 9), "and what hangs under them is back")
+		do -- the inner edge of the metal, over the bars once more
+			local main, his2 = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain, TargetFrame.TargetFrameContent.TargetFrameContentMain
+			local function rim(of)
+				local list = {}
+				for _, f in ipairs(frames) do if f._parent == of and f._layer == "ARTWORK 3" and f._shown and f._coords then list[#list + 1] = f end end
+				return list
+			end
+			local function side(of, x, y) -- the strip that begins at x and goes on over the height y, or nil
+				for _, f in ipairs(rim(of)) do
+					local top = -f._point[5]
+					if near(f._point[4], x) and top <= y and top + f._size[2] >= y then return f end
+				end
+			end
+			local function rows(f) return (f._coords[4] - f._coords[3]) * 71 end -- how much of the picture is in it (71 high)
+			expect(#rim(main) == 8 and #rim(his2) == 8, "four sides and four corners round the bars of each")
+			local left, right = side(main, 86.5, 44), side(main, 210.5, 44)
+			expect(left and left == side(main, 86.5, 62) and right and right == side(main, 210.5, 62) and near(left._size[2], 43.5) and near(rows(left), 4),
+				"both sides from the top to the foot in one clean piece: nothing is left of the edges the bars cover")
+			expect(side(his2, 21.5, 44) and side(his2, 145, 44) and near(side(his2, 21.5, 44)._size[2], 43.5), "your target's too")
+			expect(same(left._color, 0.3, 0.3, 0.3), "in the theme, as the rest of the metal")
+			expect(left._coords[1] < left._coords[2], "(the game's own picture at the portrait)")
+			ns.frameSet("player", "shape", "square")
+			left = side(main, 86.5, 44)
+			expect(left._coords[1] > left._coords[2] and side(main, 210.5, 44)._coords[1] < side(main, 210.5, 44)._coords[2]
+				and side(his2, 145, 44)._coords[1] > side(his2, 145, 44)._coords[2], "a box closed at the portrait: there the mirror image of its other side")
+			ns.frameSet("player", "shape", "game")
+			ns.frameSet("player", "manaTall", 1.5)
+			expect(near(side(main, 210.5, 44)._size[2], 48.5) and side(main, 210.5, 77) ~= side(main, 210.5, 44), "a taller mana bar: down to the lower foot")
+			ns.frameSet("player", "manaTall", 1)
+			ns.frameSet("player", "between", "metal")
+			local over, joint = side(main, 210.5, 44), side(main, 210.5, 61)
+			expect(over ~= joint and near(rows(joint), joint._size[2]), "with the border between them its joint stays, the one the health bar covers is gone")
+			ns.frameSet("player", "between", "none")
+			art.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-MinusMob-PortraitOn")
+			expect(#rim(his2) == 0, "a small creature has another picture: none")
+			art.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn")
+			-- a black frame
+			local frameArt, theirArt2 = container.FrameTexture, art.FrameTexture
+			local before = db.theme
+			ns.frameSet("player", "black", true)
+			expect(db.frames.target.black == false and db.frames.party.black == false, "black: for this frame alone, not for its twin")
+			expect(frameArt._grey == true and same(frameArt._color, 0.06, 0.06, 0.06) and same(main.LevelBackgroundCircle._color, 0.06, 0.06, 0.06)
+				and same(side(main, 210.5, 44)._color, 0.06, 0.06, 0.06) and same(theirArt2._color, 0.3, 0.3, 0.3), "all the metal of it, your target's is as it was")
+			ns.set("theme", "off")
+			expect(same(frameArt._color, 0.06, 0.06, 0.06) and same(theirArt2._color, 1, 1, 1), "without a theme too")
+			ns.set("theme", before)
+			ns.frameSet("player", "black", false)
+			expect(same(frameArt._color, 0.3, 0.3, 0.3), "off: in the theme again")
+			ns.frameSet("party", "black", true)
+			expect(same(ns.Party.members[1].art._color, 0.06, 0.06, 0.06) and same(ns.Party.members[1].rim.list[1]._color, 0.06, 0.06, 0.06)
+				and same(frameArt._color, 0.3, 0.3, 0.3), "the party's on their own")
+			ns.frameSet("party", "black", false)
+			expect(same(ns.Party.members[1].art._color, 0.3, 0.3, 0.3) and #errors == 0, "and back")
+		end
 	end
 	ns.setAll("bigHealth", false)
 	expect(mine.HealthBar.high == 20 and mine.HealthBar.points.TOPLEFT[4] == 3 and mine.HealthBarMask.high == 32 and same(PlayerName._textColor, 1, 0.82, 0), "off for all")
@@ -1517,24 +1884,26 @@ do
 		local function rooms(last, from, foot)
 			local h, p = one.health, one.power
 			local top, head = 14.5 - h._point[5], 14.5 - p._point[5]
-			return math.abs(head - from) < 0.01 and math.abs(head + p._size[2] - foot) < 0.01 and math.abs(top + h._size[2] * 3.5 / 20 - 28.5) < 0.01
-				and math.abs(top + h._size[2] * 16.5 / 20 - last) < 0.01 and math.abs(p.mask._size[2] - (foot - from) * 1.6) < 0.01 and one.heal._size[2] == h._size[2]
+			local function near(a, b) return math.abs(a - b) < 0.01 end
+			return near(head + p._size[2] * 0.125, from) and near(head + p._size[2] * 0.9, foot) and near(top + h._size[2] * 4 / 20, 26.5) and near(top + h._size[2] * 16.25 / 20, last)
+				and near(p.mask._size[2], foot - from) and one.heal._size[2] == h._size[2] and near(17 + h._point[4] + h._size[1] * 2 / 124, 87) and near(p._point[4], h._point[4]) and near(p._size[1], h._size[1])
 		end
-		expect(rooms(60.4, 59.4, 71) and one.under._shown and not one.foot.list[5]._shown, "their two bars, as on your own frame")
+		expect(rooms(60.6, 60.2, 72) and one.under._shown ~= false and not one.foot.list[5]._shown, "their two bars, as on your own frame")
 		ns.frameSet("party", "between", "metal")
-		expect(rooms(59.5, 61, 71) and not one.under._shown, "with the border between them")
+		expect(rooms(60.2, 61.8, 72) and one.under._shown ~= false, "with the border between them")
 		ns.frameSet("party", "manaTall", 1.5)
-		expect(rooms(59.5, 61, 76) and one.under._shown and one.foot.list[5]._shown and math.abs(14.5 - one.foot.list[5]._point[5] - 74.5) < 0.01, "a taller mana bar, the foot of the frame with it")
+		expect(rooms(60.2, 61.8, 77) and one.under._shown ~= false and one.foot.list[5]._shown and math.abs(14.5 - one.foot.list[5]._point[5] - 74.5) < 0.01, "a taller mana bar, the foot of the frame with it")
 		expect(one.threat.parts[1]._atlas == "UI-HUD-UnitFrame-Target-PortraitOn-OuterGlow" and #one.threat.parts == 6, "and the glow")
 		ns.frameSet("party", "manaTall", 1)
 		ns.frameSet("party", "between", "none")
-		expect(rooms(60.4, 59.4, 71) and not one.foot.list[5]._shown, "and back")
+		expect(rooms(60.6, 60.2, 72) and not one.foot.list[5]._shown, "and back")
 	end
 	units.party1 = { player = true, class = "ROGUE", online = true, name = "Longnamedrogue", leader = true, role = 1, power = "ENERGY" }
 	Enum.LFGRole = { Tank = 0, Healer = 1, Damage = 2 }
 	gameWatches()
 	fire("GROUP_ROSTER_UPDATE")
 	expect(box._shown and one.button._shown and not two.button._shown, "one of them is there")
+	expect(one.view._buffer == true and two.view._buffer == true, "each is drawn as one picture: far away nothing behind the bars is seen through them")
 	local ground, backed = box.ground, true
 	expect(not ground._shown, "nothing behind it: the game's box for that is not ticked in Edit Mode")
 	EditModeManagerFrame.ShouldShowPartyFrameBackground = function() return backed end
@@ -1569,7 +1938,7 @@ do
 		expect(ground.looks.shadow._shown and not ground.looks["shadow round"]._shown and shorter() == 0, "square: all as high as each other")
 	end
 	ns.frameSet("party", "partyStone", "metal")
-	expect(ground.looks.metal._shown and not ground.looks.shadow._shown and ground._point[4] == 1 and ground._point[5] == 1, "or the metal of the action bars, closer round them")
+	expect(ground.looks.metal._shown and not ground.looks.shadow._shown and ground._point[4] == 4 and ground._point[5] == -2, "or the metal of the action bars, round enough that the corner of the bars is inside of it")
 	ns.frameSet("party", "partyStone", "carved")
 	expect(ground.looks.carved._shown and not ground.looks.metal._shown and ground._point[4] == 4 and ground._point[5] == -2.5, "or the carved frame")
 	do -- the two with a ring of the game's round them
@@ -1593,7 +1962,7 @@ do
 		ns.frameSet("party", "partyStone", "metal")
 		local metal = ground.looks["metal round"]
 		expect(metal._shown and not carved._shown and inPieces(metal, "UI-HUD-Minimap-Frame-Circle", 1, 44.275)
-			and has(metal, function(f) return f._mask ~= nil end) == 2 and ground._point[4] == 1, "the metal in the same ring, as wide as the square one")
+			and has(metal, function(f) return f._mask ~= nil end) == 2 and ground._point[4] == 4, "the metal in the same ring, as wide as the square one")
 		local known = C_Texture.GetAtlasInfo
 		C_Texture.GetAtlasInfo = function(name) if name ~= "UI-HUD-Minimap-Frame-Circle" then return {} end end
 		UpdateRaidAndPartyFrames()
@@ -1665,6 +2034,24 @@ do
 	fire("GROUP_ROSTER_UPDATE")
 	UpdateRaidAndPartyFrames()
 	expect(#errors == 0 and two.button._shown and two.name._text == "party2" and same(two.health._bar, 0.25, 0.78, 0.92), "another one joins in a fight")
+	do -- somebody else comes into the place of one who left
+		local held, healthOf, tail, flare = timers, UnitHealth, nil, nil
+		timers = {}
+		UnitHealth = function() return 2000 end
+		fire("GROUP_ROSTER_UPDATE")
+		for _, f in ipairs(frames) do
+			if f._parent == one.view and f._kind == "StatusBar" and f ~= one.health and f ~= one.heal and f ~= one.power then tail = f end
+			if f._type == "AnimationGroup" and f._parent and f._parent._parent == one.health then flare = f end
+		end
+		clock = clock + 5
+		flare._playing = false
+		UnitHealth = function() return 900 end
+		fire("GROUP_ROSTER_UPDATE")
+		expect(one.health._value == 900 and tail._value == 900 and tail._how == nil and not flare._playing, "with less health than the one before: nothing was lost")
+		UnitHealth, timers = healthOf, held
+		clock = clock + 5
+		fire("GROUP_ROSTER_UPDATE")
+	end
 	expect(ground._point[2] == two.button, "and the stone grows with the party, in the fight too")
 	expect(two.debuffs[1]._shown and two.debuffs[2]._shown and not two.debuffs[3]._shown and two.debuffs[1].icon._file == HIDDEN
 		and two.debuffs[1].edge._atlas == "ui-debuff-border-magic-icon" and two.debuffs[2].edge._atlas == "ui-debuff-border-none-icon", "with their debuffs")
@@ -1688,7 +2075,7 @@ do
 	fire("GROUP_ROSTER_UPDATE")
 	expect(#errors == 0 and not one.threat._shown and not one.mark._shown and not one.sign._shown and not one.leader._shown, "hidden: not shown, no error")
 	units.party1.threat, units.party1.mark, units.party1.ready, units.party1.leader = nil, nil, nil, nil
-	expect(one.red._alpha == HIDDEN and one.health.fill._atlas == "UI-HUD-UnitFrame-Target-PortraitOn-Bar-Health-Status" and one.heal.fill._atlas == one.health.fill._atlas
+	expect(one.red._alpha == HIDDEN and one.health.fill._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health-Status" and one.heal.fill._atlas == one.health.fill._atlas
 		and same(one.name._textColor, 1, 1, 1), "bright, with a white name, and red where it is empty when little is left")
 	units.party1.dead = true
 	fire("UNIT_HEALTH", "party1")
@@ -1788,6 +2175,37 @@ do
 		ns.frameSet("party", "shape", "game")
 		expect(one.now == nil and not face()._shown and one.face._shown and one.art._shown and one.button._size[2] == 71 and two.button._point[5] == -91 and one.name._wide == 101
 			and not one.threat.Fitted() and one.view._point[4] == 0, "the game's own again, all of it where it was")
+		-- the themes with a box of their own
+		local function rect(f) return f._point[4] + 17, 14.5 - f._point[5], f._point[4] + 17 + f._size[1], 14.5 - f._point[5] + f._size[2] end
+		local function is(f, a, b, c, d)
+			local x1, y1, x2, y2 = rect(f)
+			return near(x1, a) and near(y1, b) and near(x2, c) and near(y2, d)
+		end
+		local function pieces(which)
+			local n = 0
+			for _, t in ipairs(one.case.lists[which]) do if t._shown then n = n + 1 end end
+			return n
+		end
+		for look, w in pairs({ shadow = { 75.3, 212, 27, 59.5, 9, 18, true }, cut = { 71.8, 212, 27, 59, 9, 0 }, step = { 70.6, 214, 25, 56, 18, 0 }, blade = { 74.8, 216, 26, 58.5, 0, 4, true } }) do
+			ns.frameSet("party", "shape", look)
+			local masks = #one.health.fill._masks
+			expect(#errors == 0 and is(one.health.mask, w[1], w[3], w[2], w[4]) and pieces(1) == w[5] and pieces(2) == w[6] and one.ground._shown == (w[7] or false), look .. ": its box round their bars")
+			expect(masks == (look == "shadow" and 1 or 2) and #one.heal.fill._masks == masks, "no bar of theirs is cut by more than two shapes")
+			x, y = middle(face())
+			expect(x > 52.5 and x < 54.1 and near(y, look == "step" and 48.25 or look == "blade" and 48.5 or 49), "the portrait as on your own frame")
+			local left, right = one.name._point[4] + 17 - one.name._wide / 2, one.name._point[4] + 17 + one.name._wide / 2
+			local role = one.role._point[4] + 17
+			expect(left > 86 and near(right, role - 1) and role + 12 < w[2] - 3.9 + 0.1, "the name between the portrait and the icon of the role, that inside the end of the bar")
+			local crown = 14.5 - one.leader._point[5]
+			expect(near(crown + 17, w[3]) and one.button._size[1] > 180 and #errors == 0, "the leader's crown stands on the bars")
+		end
+		ns.frameSet("party", "shape", "cut")
+		ns.frameSet("party", "manaTall", 1.5)
+		expect(is(one.power.mask, 71.8, 59, 212, 76) and near(one.button._size[2], 70), "a taller mana bar: the box goes down with it, the portrait stays in its middle")
+		ns.frameSet("party", "manaTall", 1)
+		ns.frameSet("party", "shape", "game")
+		expect(pieces(1) == 0 and pieces(2) == 0 and one.ground._shown and #one.health.fill._masks == 1 + (one.health.fill._atlas:find("Status") and 1 or 0) and one.name._wide == 101
+			and one.art._shown and near(one.role._point[4] + 17, 194) and near(14.5 - one.role._point[5], 29), "and the game's own again")
 	end
 	-- the game's instead of ours
 	ns.frameSet("party", "own", false)
@@ -1977,6 +2395,35 @@ do
 	expect(x(2) == 47 and bar._size[1] == 562 and late._alpha == 1 and boxes[2]._point[5] == -45, "off: the game's gap, size and dividers; the other bar keeps its own")
 	ns.barSet("bar4", "ownGap", false)
 	activeDividers[late] = nil
+	do -- the two on the right are made to fit between the minimap and the bags
+		local manager, small = EditModeManagerFrame, frameStub("MultiBarLeft")
+		for _, f in ipairs({ right, small }) do
+			f._shown, f.IsInDefaultPosition = true, function() return true end
+			f.SetPointBase, f.ClearAllPointsBase, f.SetScaleBase = f.SetPoint, function() end, f.SetScale
+			f:SetPoint("RIGHT", UIParent, "RIGHT", 0, 0)
+		end
+		EditModeUtil = {}
+		manager.GetRightActionBars = function() return { right, small } end
+		manager.GetRightActionBarTopLimit, manager.GetRightActionBarBottomLimit = function() return 500 end, function() return 200 end
+		right._size, right.GetWidth, right.GetHeight = { 92, 280 }, function(self) return self._size[1] end, function(self) return self._size[2] end
+		ns.barSet("bar4", "stone", true)
+		ns.barSet("bar4", "gap", 12)
+		ns.barSet("bar4", "ownGap", true)
+		local k = 300 / right._size[2]
+		expect(#errors == 0 and right._size[2] > 300 and math.abs(right:GetScale() - k) < 0.001 and math.abs(small:GetScale() - k) < 0.001,
+			"a wide gap makes the right bars too high: both get the scale that fits at once, not at the next fight")
+		local rocks
+		for _, f in ipairs(frames) do
+			if f._parent == UIParent and f._strata == "BACKGROUND" and f._shown then
+				for _, t in ipairs(frames) do if t._parent == f and t._scale and math.abs(t._scale - k) < 0.001 then rocks = true end end
+			end
+		end
+		expect(rocks, "with the edge of the ground behind them as much smaller")
+		ns.barSet("bar4", "ownGap", false)
+		ns.barSet("bar4", "stone", false)
+		expect(right:GetScale() == 1 and small:GetScale() == 1, "off: as big as before")
+		right.IsInDefaultPosition, right.GetWidth, right.GetHeight, right._size, EditModeUtil = nil, nil, nil, nil, nil
+	end
 
 	local above, dragged = frameStub("MultiBarBottomLeft"), frameStub("MultiBarBottomRight")
 	for i, f in ipairs({ bar, above, dragged }) do
@@ -2109,6 +2556,10 @@ do
 	expect(not dragon._grey and playerArt._grey and same(playerArt._color, 0.3, 0.3 * 0.8, 0.3 * 0.35), "the theme that keeps the colours: gold, only darker")
 	ns.set("theme", "off")
 	expect(not dragon._grey and same(dragon._color, 1, 1, 1) and same(playerArt._color, 1, 0.8, 0.35), "no theme: gold")
+	ns.frameSet("player", "black", true)
+	expect(same(playerArt._color, 0.06, 0.06, 0.06) and same(dragon._color, 1, 1, 1), "a black frame stays black round a gold dragon")
+	ns.frameSet("player", "black", false)
+	expect(same(playerArt._color, 1, 0.8, 0.35), "and is gold again")
 	playerArt:SetVertexColor(1, 1, 1) -- the game draws its frame again
 	expect(same(playerArt._color, 1, 0.8, 0.35), "also after the game drew its frame again")
 	PlayerFrame_ToVehicleArt()
@@ -2152,6 +2603,15 @@ ns.set("auraBorders", false)
 expect(not border:IsShown() and buff.Icon._mask == nil, "off: no frame and square corners, as the game draws them")
 ns.set("auraBorders", true)
 expect(border:IsShown() and buff.Icon._mask ~= nil, "on again")
+
+do -- the game's option to gather the long ones
+	local one = auraButton()
+	one.Tooltip = { Auras = { auraFrames = { auraButton() } } }
+	BuffFrame.ConsolidatedBuffs = one
+	BuffFrame:UpdateAuraButtons()
+	expect(borderOf(one) and one.Icon._mask and borderOf(one.Tooltip.Auras.auraFrames[1]), "gathered buffs: their icon and those in its window have the frame too")
+	BuffFrame.ConsolidatedBuffs = nil
+end
 
 print("Experience bar")
 local xp = MainStatusTrackingBarContainer.bars[4]
@@ -2216,31 +2676,32 @@ do
 	expect(c.alpha == 1, "and in a dungeon")
 	IsInInstance = function() return true, "pvp" end
 	fire("PLAYER_ENTERING_WORLD", false, false)
-	expect(c.alpha == 0 and c.step.to == 0 and not xp._motion and not tick._motion and xp:IsShown(), "in a battleground it is clear and does not notice the mouse; the game still has it")
+	expect(c.alpha == 0.01 and c.step.to == 0.01 and not xp._motion and not tick._motion and xp:IsShown(), "in a battleground it is clear and does not notice the mouse; the game still has it")
 	c.pending = 2
 	c:FadeIn()
 	expect(c.alpha == 1 and honor:IsShown() and not xp:IsShown() and xp._motion, "the honor bar the game puts there is seen")
 	honor.StatusBar:SetValue(0)
 	fire("PLAYER_ENTERING_WORLD", false, false)
-	expect(c.alpha == 0 and c.step.to == 0, "but not while it is empty")
+	expect(c.alpha == 0.01 and c.step.to == 0.01, "but not while it is empty")
+	expect(c.alpha > 0 and c.out.from == 0.01, "never quite clear: the game would not come back to put in the next bar, and it does not flash when it fades")
 	honor.StatusBar:SetValue(150)
-	expect(c.alpha == 1 and c.step.to == 1, "the first honor brings it back")
+	expect(c.alpha == 1 and c.step.to == 1 and c.out.from == 1, "the first honor brings it back")
 	honor.StatusBar:SetValue(HIDDEN)
 	fire("PLAYER_ENTERING_WORLD", false, false)
 	expect(c.alpha == 1 and #errors == 0, "and one the game keeps secret is seen")
 	c.pending = 4
 	c:FadeIn()
-	expect(c.alpha == 0 and not xp._motion, "the experience bar the game fades in there is not")
+	expect(c.alpha == 0.01 and not xp._motion, "the experience bar the game fades in there is not")
 	ns.LibEditMode.editing = true
 	ns.LibEditMode.callbacks.enter()
 	expect(c.alpha == 1 and xp._motion, "Edit Mode shows it")
 	ns.LibEditMode.editing = false
 	ns.LibEditMode.callbacks.exit()
-	expect(c.alpha == 0, "until it closes")
+	expect(c.alpha == 0.01, "until it closes")
 	ns.set("hideXpPvp", false)
 	expect(c.alpha == 1 and c.step.to == 1, "switched off: seen there too")
 	ns.set("hideXpPvp", true)
-	expect(c.alpha == 0, "on again")
+	expect(c.alpha == 0.01, "on again")
 	c.alpha, c.pending = 0, nil
 	c:ApplyPendingBarToShow()
 	IsInInstance = before
@@ -2425,8 +2886,9 @@ expect(PlayerFrame.PlayerFrameContainer.PlayerPortraitMask._atlas == "UI-HUD-Uni
 print("Opacity")
 ns.frameSet("target", "alpha", 0.5)
 expect(TargetFrame._alpha == 0.5 and PlayerFrame._alpha == nil and FocusFrame._alpha == nil, "the target frame at 50%, the others untouched")
+expect(TargetFrame._buffer == true and PlayerFrame._buffer == nil, "drawn as one picture: nothing behind the bars is seen through them")
 ns.frameSet("target", "alpha", 1)
-expect(TargetFrame._alpha == 1, "and solid again")
+expect(TargetFrame._alpha == 1 and TargetFrame._buffer == false and TargetFrame._flat == false, "and solid again, as the game draws it")
 
 print("The portrait")
 do
@@ -2530,7 +2992,7 @@ do
 	ns.frameSet("player", "shape", "square")
 	TargetFrame.dragon = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold", 0, 1 }
 	TargetFrame:CheckClassification()
-	local dragon = on(his, "ARTWORK 6")[1]
+	local dragon = on(his, "ARTWORK 7")[1]
 	expect(dragon and dragon._atlas == TargetFrame.dragon[1] and theirsOf.BossPortraitFrameTexture._alpha == 0 and theirFace._mask ~= nil and at(theirFace, 163.5, 45.5) and face._mask == nil,
 		"an elite: its dragon over the bars, round a round portrait; yours stays square")
 	expect(near(dragon._point[4], 132 - 15.1) and near(dragon._point[5], 1 + 4.1), "the dragon goes with the ring")
@@ -2538,7 +3000,7 @@ do
 	TargetFrame:CheckClassification()
 	expect(not dragon._shown and theirFace._mask == nil, "a plain one: square again")
 	ns.frameSet("player", "ornament", "elite")
-	local own = on(mine, "ARTWORK 6")[1]
+	local own = on(mine, "ARTWORK 7")[1]
 	expect(own and near(own._point[4], -1 + 15.4) and near(own._point[5], 2.5) and face._mask ~= nil and same(on(mineOf, "BACKGROUND 2")[1]._color, 0.3, 0.3, 0.3),
 		"your own dragon too, with the ring")
 	ns.frameSet("player", "eliteDark", false)
@@ -2569,6 +3031,249 @@ do
 	expect(playerArt._alpha == 1 and theirsOf.FrameTexture._alpha == 1 and #on(mine, "ARTWORK 4") == 0 and #on(his, "ARTWORK 5") == 0 and #on(mineOf, "BACKGROUND 2") == 0
 		and mineOf.PlayerPortrait._size[1] == 100 and box.LeftText.points.LEFT[3] == 2 and PlayerName._wide == 116 and his.Name._wide == 117 and at(badge, 18.6, 53) and #errors == 0,
 		"the game's own: everything where it was")
+end
+
+print("The themes with a box of their own")
+do
+	local mineOf, theirsOf = PlayerFrame.PlayerFrameContainer, TargetFrame.TargetFrameContainer
+	local mine, his = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain, TargetFrame.TargetFrameContent.TargetFrameContentMain
+	local myPower, hisPower = mine.ManaBarArea.ManaBar, his.ManaBar
+	local function near(a, b) return a ~= nil and math.abs(a - b) < 0.05 end
+	local function on(parent, layer)
+		local list = {}
+		for _, f in ipairs(frames) do if f._parent == parent and f._layer == layer and f._shown then list[#list + 1] = f end end
+		return list
+	end
+	-- left, top, right, foot of what is seen of a bar: its picture, which is one colour in one part of it only, and its shape
+	local function seen(b, x, y, p) return x + b.wide * p[1] / p[3], y + b.high * p[4] / p[6], x + b.wide * p[2] / p[3], y + b.high * p[5] / p[6] end
+	local function bars(who)
+		local last = gameWidens((who == "player" and mine or his).HealthBarsContainer)
+		if who == "player" then
+			local h, m = mine.HealthBarsContainer.HealthBar, mine.HealthBarsContainer.HealthBarMask
+			local x, y = 87 + h.points.TOPLEFT[3], 46 - h.points.TOPLEFT[4]
+			local px, py, pm = myPower.points.TOPLEFT[3], -myPower.points.TOPLEFT[4], myPower.ManaBarMask
+			return { seen(h, x, y, { 2, 122, 124, 4, 16.25, 20 }) }, { x + m.points.TOPLEFT[3], y - m.points.TOPLEFT[4], x + m.points.TOPLEFT[3] + m.wide, y - m.points.TOPLEFT[4] + m.high },
+				{ seen(myPower, px, py, { 2, 122, 124, 1.25, 9, 10 }) }, { px + pm.points.TOPLEFT[3], py - pm.points.TOPLEFT[4], px + pm.points.TOPLEFT[3] + pm.wide, py - pm.points.TOPLEFT[4] + pm.high }
+		end
+		local box = his.HealthBarsContainer
+		local h, m = box.HealthBar, box.HealthBarMask
+		local x, y = box.points.TOPLEFT[3], -box.points.TOPLEFT[4]
+		local px, py, pm = last + hisPower.points.TOPRIGHT[3] - hisPower.wide, 59 - hisPower.points.TOPRIGHT[4], hisPower.ManaBarMask
+		return { seen(h, x, y - 3, { 3, 123, 126, 4, 16.25, 20 }) }, { x + m.points.TOPLEFT[3], y - m.points.TOPLEFT[4], x + m.points.TOPLEFT[3] + m.wide, y - m.points.TOPLEFT[4] + m.high },
+			{ seen(hisPower, px, py, { 7, 127, 134, 1.25, 9, 10 }) }, { px + pm.points.TOPLEFT[3], py - pm.points.TOPLEFT[4], px + pm.points.TOPLEFT[3] + pm.wide, py - pm.points.TOPLEFT[4] + pm.high }
+	end
+	local function is(b, x1, y1, x2, y2) return near(b[1], x1) and near(b[2], y1) and near(b[3], x2) and near(b[4], y2) end
+	local function face(main) return on(main, "ARTWORK 4")[1] end
+	local function middle(f) return f._point[4] + f._size[1] / 2, -f._point[5] + f._size[2] / 2 end
+	local function most(...) -- the most shapes one of these textures is cut by: the game draws no more than two for sure
+		local n = 0
+		for _, t in ipairs({ ... }) do n = math.max(n, #(t._masks or {})) end
+		return n
+	end
+	local function ours(main, art) -- what cuts it besides the game's own shape
+		for _, m in ipairs(main.HealthBarsContainer.HealthBar._fill._masks or {}) do if m._atlas == art then return m end end
+	end
+	units.target = { reaction = 2, online = true }
+	fire("PLAYER_TARGET_CHANGED")
+	expect(db.frames.player.bigHealth == false and PlayerName._wide == 116, "(the name is on its strip)")
+	his.Name:SetPoint("TOPLEFT", his.ReputationColor, "TOPRIGHT", -126, -4) -- (as the game hangs it)
+
+	-- The end of the bars at the portrait is under its ring: how far, at the corner of a bar that is the furthest from it. (The ring's
+	-- picture is 64 wide, 30.5 of them from its middle to its edge.)
+	local function under(who, b)
+		local ring = on(who == "player" and mine or his, "ARTWORK 6")[1]
+		local x, y = middle(ring)
+		local r = ring._size[1] / 64 * 30.5
+		y = y - 0.5 * r / 30.5
+		local off = math.max(math.abs(b[2] - y), math.abs(b[4] - y))
+		return off < r and (who == "player" and x + math.sqrt(r * r - off * off) - b[1] or b[3] - x + math.sqrt(r * r - off * off)) or nil
+	end
+
+	-- x1, x2, top, where the two meet, foot; the mana's x1, x2 and top; how many pieces behind the bars and over them; what cuts the corners
+	for look, w in pairs({ shadow = { 75.3, 212, 27, 59.5, 71, 75.3, 212, 59.5, 9, 18 }, cut = { 71.8, 212, 27, 59, 71, 71.8, 212, 59, 9, 0, "common-stat-bar-Mask" },
+		step = { 70.6, 214, 25, 56, 71.5, 70.6, 192, 60.5, 18, 0, "common-stat-bar-Mask" },
+		blade = { 74.8, 216, 26, 58.5, 71, 74.8, 216 - 32.5 * 0.55, 58.5, 0, 4, "talents-animations-mask-full" } }) do
+		ns.frameSet("player", "shape", look)
+		local h, hs, m, ms = bars("player")
+		expect(#errors == 0 and is(h, w[1], w[3], w[2], w[4]) and is(hs, w[1], w[3], w[2], w[4]) and is(m, w[6], w[8], w[7], w[5]) and is(ms, w[6], w[8], w[7], w[5]), look .. ": your bars fill its box, their shapes too")
+		h, hs, m, ms = bars("target")
+		expect(is(h, 232 - w[2], w[3], 232 - w[1], w[4]) and is(hs, 232 - w[2], w[3], 232 - w[1], w[4]) and is(m, 232 - w[7], w[8], 232 - w[6], w[5]) and is(ms, 232 - w[7], w[8], 232 - w[6], w[5]),
+			"your target's are the mirror image, on the same line")
+		expect(#on(mineOf, "BACKGROUND 2") == w[9] and #on(theirsOf, "BACKGROUND 2") == w[9] and playerArt._alpha == 0, "its box behind the bars, for the game's picture")
+		expect(#on(mine, "ARTWORK 3") == w[10] and #on(his, "ARTWORK 3") == w[10], "what of it lies over them; no metal of the game's box")
+		local x, y = middle(face(mine))
+		local tx, ty = middle(face(his))
+		expect(near(x + tx, 232) and near(y, ty) and x > 52.5 and x < 54.1 and y > 48 and y < 49.1 and near(face(mine)._size[1], face(his)._size[1]), "the portraits too")
+		local ring = on(mine, "ARTWORK 6")
+		expect(#ring == 1 and ring[1]._file == "character-create-icon-circle-frame" and #on(mine, "ARTWORK 5") == 1 and on(mine, "ARTWORK 5")[1]._atlas == "portrait-frame-color", "a thin ring, and the face darker towards it")
+		local fill = mine.HealthBarsContainer.HealthBar._fill
+		expect((w[11] == nil) == (ours(mine, w[11] or "SquareMask") == nil) and most(fill, his.HealthBarsContainer.HealthBar._fill, myPower._fill, hisPower._fill) <= 1, "its corners or its end cut, by one shape more")
+		local gy = look == "step" and 34 or look == "blade" and 35.5 or 36.5
+		expect(PlayerName._point[1] == "CENTER" and near(-PlayerName._point[5], gy) and near(-his.Name._point[5], gy) and near(PlayerName._point[4] + his.Name._point[4], 232) and near(PlayerName._wide, his.Name._wide)
+			and PlayerName._wide > 95 and PlayerName._wide < 124, "the name in the health bar, in the middle of what the portrait leaves of it")
+		expect(his.ReputationColor._alpha == 0 and same(his.Name._textColor, 1, 1, 1), "without its strip")
+		local left, right = mine.HealthBarsContainer.LeftText.points.LEFT, mine.HealthBarsContainer.RightText.points.RIGHT
+		local hisLeft, hisRight = his.HealthBarsContainer.LeftText.points.LEFT, his.HealthBarsContainer.RightText.points.RIGHT
+		local myEnd, hisEnd = gameWidens(mine.HealthBarsContainer), gameWidens(his.HealthBarsContainer)
+		expect(near(87 + left[3], 232 - hisEnd - hisRight[3]) and near(myEnd + right[3], 232 - his.HealthBarsContainer.points.TOPLEFT[3] - hisLeft[3]) and 87 + left[3] > 84 and myEnd + right[3] < w[2] - 3.9,
+			"the numbers clear of the portrait and of the end")
+		expect(near(87 + left[3], myPower.points.TOPLEFT[3] + myPower.LeftText.points.LEFT[3])
+			and near(hisEnd + hisRight[3], hisEnd + hisPower.points.TOPRIGHT[3] + hisPower.RightText.points.RIGHT[3]), "beside the portrait those of both bars begin in one line")
+		-- another size or height of the portrait: the bars go with it
+		for _, face in ipairs({ { 1, 0 }, { 1.1, -9 }, { 1.4, 12 }, { 2, 0 }, { 0.9, 0 } }) do
+			ns.frameSet("player", "faceSize", face[1])
+			ns.frameSet("player", "faceHigh", face[2])
+			for _, who in ipairs({ "player", "target" }) do
+				local b, _, c = bars(who)
+				local d, e = under(who, b), under(who, c)
+				expect(#errors == 0 and (not d or d > 1.4) and (not e or e > 1.4) and (d or e) and near(b[who == "player" and 3 or 1], who == "player" and w[2] or 232 - w[2]),
+					("%s at %.0f%%, %.0f higher (%s): no gap between the bars and the ring, the other end stays"):format(look, face[1] * 100, face[2], who))
+			end
+		end
+		ns.frameSet("player", "faceSize", 1)
+		ns.frameSet("player", "faceHigh", 0)
+		expect(is(bars("player"), w[1], w[3], w[2], w[4]), "and back")
+	end
+
+	-- the shadow's ring is dark while no theme gives it a colour
+	ns.frameSet("player", "shape", "shadow")
+	local ring = on(mine, "ARTWORK 6")[1]
+	local theme = db.theme
+	ns.set("theme", "off")
+	expect(same(ring._color, 0.22, 0.21, 0.20), "the shadow: a ring as dark as its line, without a theme")
+	ns.frameSet("player", "shape", "cut")
+	expect(same(ring._color, 1, 1, 1) and ring._grey == false, "the others have it in its own colour")
+	ns.frameSet("player", "black", true)
+	expect(same(ring._color, 0.06, 0.06, 0.06) and same(on(mineOf, "BACKGROUND 2")[1]._color, 0.06, 0.06, 0.06), "a black frame: the box and the ring")
+	ns.frameSet("player", "black", false)
+	ns.set("theme", theme)
+
+	-- between the bars
+	ns.frameSet("player", "between", "metal")
+	expect(#on(mine, "ARTWORK 3") == 1 and #on(his, "ARTWORK 3") == 1, "a line of its metal between the two")
+	ns.frameSet("player", "shape", "blade")
+	expect(#on(mine, "ARTWORK 3") == 5, "also in the slanted one")
+	ns.frameSet("player", "shape", "step")
+	expect(#on(mine, "ARTWORK 3") == 0, "not where each has a box of its own")
+	ns.frameSet("player", "between", "none")
+
+	-- a taller mana bar, the glow, a dragon, a small creature
+	ns.frameSet("player", "shape", "cut")
+	ns.frameSet("player", "manaTall", 1.5)
+	local _, _, m = bars("player")
+	expect(is(m, 71.8, 59, 212, 76) and #on(mineOf, "BACKGROUND 5") == 0, "a taller mana bar: the box grows with it, no foot of the game's")
+	ns.frameSet("player", "manaTall", 1)
+	PlayerFrame.inCombat = true
+	playerGlow:SetVertexColor(1, 0, 0, 1)
+	playerGlow:SetShown(true)
+	expect(#on(mineOf, "BACKGROUND -8") == 8, "a fight: the glow round the box and the ring")
+	ns.frameSet("player", "shape", "step")
+	expect(#on(mineOf, "BACKGROUND -8") > 12, "round both boxes")
+	PlayerFrame.inCombat = false
+	playerGlow:SetShown(false)
+	TargetFrame.dragon = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold", 0, 1 }
+	TargetFrame:CheckClassification()
+	expect(#on(his, "ARTWORK 7") == 1 and #on(his, "ARTWORK 6") == 1 and #on(theirsOf, "BACKGROUND 2") == 18, "an elite: its dragon round this ring, the box stays")
+	TargetFrame.dragon = nil
+	TargetFrame:CheckClassification()
+	theirsOf.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-MinusMob-PortraitOn")
+	expect(#on(theirsOf, "BACKGROUND 2") == 18 and #errors == 0, "a small creature: this box too")
+	theirsOf.FrameTexture:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn")
+
+	-- in a fight
+	combat = true
+	TargetFrame:UpdateHealthBarVisuals()
+	local h, hs = bars("target")
+	expect(#errors == 0 and is(hs, 18, 25, 161.4, 56) and is(h, 18, 25, 161.4, 56), "another target in a fight: its bar stays as wide as its room, its shape too")
+	ns.frameSet("player", "shape", "medal")
+	expect(#errors == 0 and #on(mineOf, "BACKGROUND 2") == 18 and #on(mine, "ARTWORK 6") == 1, "another theme in a fight waits, the portrait with the bars")
+	combat = false
+	fire("PLAYER_REGEN_ENABLED")
+	expect(#on(mineOf, "BACKGROUND 2") == 2 and #on(mine, "ARTWORK 6") == 0 and mine.LevelBackgroundCircle._alpha == 0 and near(PlayerName._point[4], 149 + (116 - PlayerName._wide) / 2) and PlayerName._point[5] == -37
+		and his.Name._point[1] == "TOPLEFT" and his.Name._point[2] == his.ReputationColor and his.Name._point[4] == -126 and same(his.Name._textColor, 1, 0.82, 0), "for its end: that theme in the game's box, the names where the game has them")
+	expect(ours(mine, "common-stat-bar-Mask") == nil and most(mine.HealthBarsContainer.HealthBar._fill, his.HealthBarsContainer.HealthBar._fill) <= 1, "and nothing of ours cuts the bars any more")
+	ns.frameSet("player", "shape", "blade")
+	combat = true
+	PlayerFrame_UpdateHealthBarVisuals()
+	PlayerFrame_UpdateManaBarVisuals()
+	local stands
+	for _, f in ipairs(frames) do if f._parent == mine.HealthBarsContainer and f.unit == "player" then stands = f end end
+	expect(#errors == 0 and stands._shown and #on(mine, "ARTWORK 3") == 4 and most(stands._fill) == 2 and near(myPower.ManaBarMask.wide, 216 - 17.875 - 74.8), "yours laid anew in a fight: one of ours in the box, the game's cut to it")
+	local lost
+	for _, f in ipairs(frames) do if f._parent == mineOf and f._type == nil and f._kind == "StatusBar" then lost = f end end
+	expect(lost and lost._shown and lost._allPoints == stands, "what is lost lies behind that one")
+	PlayerFrame.state = "vehicle"
+	PlayerFrame_ToVehicleArt()
+	PlayerFrame_UpdateHealthBarVisuals()
+	expect(#errors == 0 and not stands._shown and #on(mine, "ARTWORK 3") == 0 and playerArt._alpha == 1 and mine.HealthBarsContainer.HealthBarMask._atlas ~= "SquareMask", "into a vehicle: the game's frame")
+	PlayerFrame.state = "player"
+	PlayerFrame_ToPlayerArt()
+	PlayerFrame_UpdateHealthBarVisuals()
+	PlayerFrame_UpdateManaBarVisuals()
+	expect(stands._shown and playerArt._alpha == 0 and #on(mine, "ARTWORK 6") == 1, "out of it in the same fight: the theme again")
+	combat = false
+	fire("PLAYER_REGEN_ENABLED")
+	expect(not stands._shown and is(select(2, bars("player")), 74.8, 26, 216, 58.5) and is(bars("player"), 74.8, 26, 216, 58.5), "and after it the bars themselves")
+	expect(lost._allPoints == mine.HealthBarsContainer.HealthBar, "what is lost behind the game's again")
+	do -- where a name stood is hidden from us
+		local get = his.Name.GetPoint
+		ns.frameSet("player", "shape", "joined")
+		his.Name.GetPoint = function() return HIDDEN, HIDDEN, HIDDEN, HIDDEN, HIDDEN end
+		ns.frameSet("player", "shape", "blade")
+		expect(his.Name._point[1] == "CENTER", "in the box as ever")
+		ns.frameSet("player", "shape", "joined")
+		local p = his.Name._point
+		expect(#errors == 0 and p[1] == "TOPLEFT" and p[2] == his.ReputationColor and p[4] == -126 and p[5] == -4, "out of it: where the game's own frame puts it")
+		his.Name.GetPoint = get
+		ns.frameSet("player", "shape", "blade")
+	end
+	PlayerFrame.activeAlternatePowerBar = {}
+	PlayerFrame_UpdateHealthBarVisuals()
+	PlayerFrame_UpdateManaBarVisuals()
+	expect(#errors == 0 and #on(mineOf, "BACKGROUND 2") == 2 and #on(mine, "ARTWORK 6") == 0, "a druid in a form has a third bar: the game's box, joined")
+	PlayerFrame.activeAlternatePowerBar = nil
+	PlayerFrame_UpdateHealthBarVisuals()
+	PlayerFrame_UpdateManaBarVisuals()
+	expect(#on(mine, "ARTWORK 6") == 1, "and out of it")
+
+	ns.frameSet("player", "shape", "game")
+	expect(#errors == 0 and playerArt._alpha == 1 and theirsOf.FrameTexture._alpha == 1 and #on(mine, "ARTWORK 3") == 0 and #on(mineOf, "BACKGROUND 2") == 0 and mine.HealthBarsContainer.HealthBar.high == 20
+		and mine.HealthBarsContainer.LeftText.points.LEFT[3] == 2 and PlayerName._wide == 116 and his.Name._wide == 117 and mine.HealthBarsContainer.HealthBarMask._atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health-Mask",
+		"the game's own: everything where it was")
+end
+
+print("Questie's picture on the target's frame")
+do
+	local his = TargetFrame.TargetFrameContent.TargetFrameContentMain
+	local get, held, was = TargetFrame.GetChildren, timers, db.frames.target.shape
+	timers, Questie = {}, {}
+	local function made(x, y)
+		local f = frameStub()
+		f._parent, f._strata, f.Icon = TargetFrame, "MEDIUM", tex()
+		f.GetName, f.GetNumPoints = function() end, function() return 1 end
+		f:SetSize(27.2, 27.2)
+		f:SetPoint("RIGHT", x, y)
+		f.GetPoint = function(self) local p = self._point; if p[1] == "RIGHT" then return "RIGHT", TargetFrame, "RIGHT", p[2], p[3] end return unpack(p, 1, 5) end
+		return f
+	end
+	local bag, own, other = made(-30, 25), made(-80, 40), frameStub()
+	other.GetName = function() end
+	TargetFrame.GetChildren = function() return other, bag, own end
+	ns.frameSet("target", "shape", "shadow")
+	fire("PLAYER_TARGET_CHANGED")
+	runTimers(1)
+	local disc
+	for _, f in ipairs(frames) do if f._parent == bag and f._atlas == "UI-HUD-UnitFrame-SmallCircle" then disc = f end end
+	local level = his.LevelBackgroundCircle._point
+	expect(#errors == 0 and disc and disc._shown and bag._size[1] < 20 and bag._size[1] < disc._size[1], "in a ring like the level's, and small enough for it")
+	expect(bag._point[1] == "CENTER" and math.abs(bag._point[4] - level[4]) < 0.05 and -bag._point[5] < 30 and -level[5] > 60, "right over the level, at the other corner of the portrait")
+	expect(own._point[1] == "RIGHT" and own._point[2] == -80, "one with a place of the player's own is left alone")
+	ns.frameSet("target", "shape", "game")
+	expect(bag._point[1] == "RIGHT" and bag._point[2] == -30 and bag._point[3] == 25 and bag._size[1] == 27.2 and not disc._shown, "with the game's portrait it is where Questie has it")
+	ns.frameSet("target", "shape", "joined")
+	expect(bag._point[1] == "CENTER" and disc._shown, "and with another of ours in its badge again")
+	TargetFrame.GetChildren, timers, Questie = get, held, nil
+	ns.frameSet("target", "shape", was)
 end
 
 print("Class icons")
@@ -2651,6 +3356,24 @@ do
 	expect(math.abs(PlayerFrame:GetScale() - 2.25) < 0.001, "whatever that size is")
 	gameSize.PlayerFrame = 1
 	PlayerFrame:UpdateSystemSettingFrameSize()
+	do -- your cast bar under your frame, below the pet
+		local below, cast = PlayerBottomManagedFrameContainer, PlayerCastingBarFrame
+		local parent, point, high = cast._parent, cast._point, PetFrame.GetHeight
+		cast._parent, below._shown, PetFrame._shown = PlayerFrame, true, true
+		cast.SetScaleBase, cast.SetPointBase = cast.SetScale, cast.SetPoint
+		PetFrame.GetHeight = function() return 60 end
+		cast:SetScale(1 / PlayerFrame:GetScale())
+		cast:SetPoint("TOPRIGHT", PlayerFrame, "BOTTOMRIGHT", -36, -60)
+		local size, scale, pet = db.frames.player.size, PlayerFrame:GetScale(), PetFrame:GetScale()
+		ns.frameSet("player", "size", size * 2)
+		local k = cast:GetScale()
+		-- what the game would say: the height of its room is 60 times (pet - pet / 2) less now
+		expect(math.abs(k - 0.5 / scale) < 0.001 and math.abs(cast._point[4] - -72) < 0.01 and math.abs(cast._point[5] - (-120 + 60 * pet / 2 / k)) < 0.01,
+			"your cast bar under your pet: it keeps its size and moves up by what the pet takes less there")
+		ns.frameSet("player", "size", size)
+		expect(math.abs(cast._point[4] - -36) < 0.01 and math.abs(cast._point[5] - -60) < 0.01, "and back")
+		cast._parent, cast._point, cast._scale, cast.SetScaleBase, cast.SetPointBase, PetFrame.GetHeight = parent, point, nil, nil, nil, high
+	end
 	combat = true
 	ns.frameSet("target", "size", 0.8)
 	expect(math.abs(TargetFrame:GetScale() - 1.5) < 0.001 and math.abs(PlayerFrame:GetScale() - 1.5) < 0.001, "in a fight they are protected: nothing is tried")
@@ -2735,6 +3458,7 @@ end
 print("The spell on a cast bar")
 do
 	local mine, theirs = PlayerCastingBarFrame, TargetFrame.spellbar
+	for _, key in ipairs({ "player", "target", "focus" }) do ns.frameSet(key, "castLook", "game") end -- the game's own bar
 	local function at(icon, x, y) return icon._point[1] == "RIGHT" and icon._point[3] == "LEFT" and icon._point[4] == x and icon._point[5] == y end
 	local function pieces(bar) -- ours: the frame round the icon and the line with the time
 		local edge, line
@@ -2840,6 +3564,210 @@ do
 	ns.frameSet("target", "castY", 0)
 	expect(stands(32.5, 8.5) and theirs._wide == 92 and #errors == 0, "back")
 	theirs:Hide()
+	for _, key in ipairs({ "player", "target", "focus" }) do ns.frameSet(key, "castLook", "box") end
+end
+
+print("Our own cast bar")
+do
+	local mine, theirs = PlayerCastingBarFrame, TargetFrame.spellbar
+	local function ours(bar) -- the last one: each login makes its own
+		local box = {}
+		for _, f in ipairs(frames) do if f._parent == bar and f._kind == "StatusBar" then box.bar = f end end
+		box.metal = {}
+		for _, f in ipairs(frames) do
+			if f._parent == box.bar then
+				if f._layer == "ARTWORK 0" then box.icon = f elseif f._layer == "ARTWORK 2" then box.light = f
+				elseif f._layer == "ARTWORK 3" then box.metal[#box.metal + 1] = f
+				elseif f._layer == "BACKGROUND -2" then box.plate = f elseif f._layer == "BACKGROUND 1" then box.scene = f
+				elseif f._layer == "BACKGROUND 0" then box.tone = f
+				elseif f._layer == "BACKGROUND 3" then box.lit = f elseif f._layer == "BACKGROUND 4" then box.steady = f
+				elseif f._layer == "OVERLAY 1" then box.flash = f elseif f._layer == "OVERLAY 2" then box.shield = f
+				elseif f._type == "FontString" and not box.name then box.name = f elseif f._type == "FontString" then box.time = f end
+			end
+		end
+		for _, f in ipairs(frames) do if f._parent == box.flash and f._type == "AnimationGroup" then box.flare = f end end
+		return box
+	end
+	local me, them = ours(mine), ours(theirs)
+	local function kind(box) -- which colour what is cast has
+		local c = box.bar._fill._color
+		for name, want in pairs({ cast = { 0.98, 0.64, 0.10 }, stop = { 0.86, 0.17, 0.13 }, holy = { 0.88, 0.62, 0.16 }, fire = { 0.92, 0.36, 0.08 },
+			frost = { 0.22, 0.55, 0.92 }, shadow = { 0.50, 0.25, 0.76 } }) do
+			if same(c, want[1], want[2], want[3]) then return name end
+		end
+		return c[3] > 0.9 and "craft" or c[2] > 0.7 and "channel"
+	end
+	-- Grey as a bar that cannot be interrupted. (A gradient would keep it solid, whatever its alpha is.)
+	local function grey(box) return box.steady._shown and box.steady._alpha ~= 0 or box.steady._gradient ~= nil end
+	local function behind(box) return box.scene._file, box.lit._file end
+	-- Is the colour of what is cast behind its name, dim, and no picture?
+	local function toned(box)
+		local f, t = box.bar._fill._color, box.tone
+		return t._shown and same(t._color, f[1], f[2], f[3]) and t._alpha > 0.2 and t._alpha < 0.5 and behind(box) == nil
+	end
+	local function hiddenPieces(bar)
+		return bar.Border._mask ~= nil and bar.TextBorder._mask ~= nil and bar.Background._mask ~= nil and bar.Icon._mask ~= nil and bar._fill._mask ~= nil
+			and bar.BorderShield._mask ~= nil and bar.Text._alpha == 0 and bar.CastTimeText._alpha == 0
+	end
+	expect(me.bar._shown == true and them.bar._shown == true and hiddenPieces(mine) and hiddenPieces(theirs), "one box, and nothing of the game's bar")
+	expect(me.bar._size[1] == 208 - 4 - 21 and me.bar._size[2] == 19 and me.bar._point[4] == 23 and me.bar._point[5] == -2 and me.icon._size[1] == 19
+		and me.icon._shown == true, "yours fills the box it has in Edit Mode, with a square icon in it")
+	local mineArt = PlayerFrame.PlayerFrameContainer.FrameTexture
+	expect(#me.metal == 9 and same(me.metal[1]._color, mineArt._color[1], mineArt._color[2], mineArt._color[3]) and me.metal[1]._grey == mineArt._grey
+		and same(them.metal[1]._color, 0.3, 0.3, 0.3) and me.plate._shown == false, "its metal is that of the frame it belongs to")
+	ns.frameSet("player", "black", true)
+	expect(me.metal[1]._color[1] < 0.2 and same(me.metal[1]._color, mineArt._color[1], mineArt._color[2], mineArt._color[3]) and same(them.metal[1]._color, 0.3, 0.3, 0.3),
+		"a black frame: its cast bar too")
+	ns.frameSet("player", "black", false)
+	mine:Show()
+	mine._OnEvent(mine, "UNIT_SPELLCAST_START")
+	expect(me.name._text == "Fireball" and me.icon._file == "icon of the spell" and me.time._text == "1.5" and kind(me) == "cast" and me.light._shown == true
+		and me.bar._most == 2 and me.bar._value == 0, "you cast: its icon, its name and the time left in the box")
+	mine:SetValue(1.2)
+	expect(me.bar._value == 1.2, "it goes along with the game's bar")
+	mine:SetMinMaxValues(0, 2.5)
+	expect(me.bar._most == 2.5, "also when a hit delays the cast")
+	me.flare._playing = false
+	mine._OnEvent(mine, "UNIT_SPELLCAST_STOP")
+	expect(me.bar._value == 2 and me.time._text == "" and me.light._shown == false and me.flare._playing == true, "it is done: full, and it flashes")
+	mine._OnEvent(mine, "UNIT_SPELLCAST_CHANNEL_START")
+	expect(kind(me) == "channel" and me.bar._value == 2 and me.time._text == "4.0", "a channelled spell is green")
+	me.flare._playing = false
+	mine._OnEvent(mine, "UNIT_SPELLCAST_INTERRUPTED")
+	expect(kind(me) == "stop" and me.name._text == "Interrupted" and me.bar._most == 1 and me.bar._value == 1 and me.light._shown == false and me.time._text == ""
+		and me.flare._playing == false, "interrupted: red, all of it, with the game's word for it")
+	mine:SetValue(0.3)
+	expect(me.bar._value == 1, "and it stays full while it fades")
+	casts.player = { name = "Herb Gathering", text = "", craft = true, steady = true }
+	mine._OnEvent(mine, "UNIT_SPELLCAST_START")
+	expect(kind(me) == "craft" and me.name._text == "Herb Gathering" and me.bar._value == 0 and me.bar._most == 2 and not grey(me),
+		"the next one: gathering is blue, and has the name of the spell where the game writes none")
+	mine._OnEvent(mine, "UNIT_SPELLCAST_STOP")
+
+	-- the school of the spell: its colour, behind the name too
+	local file = C_Texture.GetAtlasInfo("talents-background-paladin-holy").file
+	local function cast(spell, more)
+		casts.player = { name = "Spell", text = "Spell", steady = more, spell = spell }
+		mine._OnEvent(mine, "UNIT_SPELLCAST_START")
+	end
+	expect(db.frames.player.castArt == "colour" and db.frames.target.castArt == "colour", "a plain colour is what it comes with, no picture")
+	cast(635, true)
+	expect(kind(me) == "holy" and not grey(me) and me.shield._shown == false, "Holy Light: golden, never grey, whatever the game says of interrupting you")
+	expect(toned(me), "and golden behind its name, dim, without a picture")
+	cast(133)
+	expect(kind(me) == "fire" and toned(me), "Fireball: fire")
+	cast(116)
+	expect(kind(me) == "frost" and toned(me), "Frostbolt: frost")
+	mine._OnEvent(mine, "UNIT_SPELLCAST_STOP")
+	casts.player = { name = "Drain Life", text = "Drain Life", spell = 689 }
+	mine._OnEvent(mine, "UNIT_SPELLCAST_CHANNEL_START")
+	expect(kind(me) == "shadow" and toned(me), "channelled: the school too")
+	mine._OnEvent(mine, "UNIT_SPELLCAST_INTERRUPTED")
+	expect(kind(me) == "stop" and me.lit._shown == false, "interrupted: red, and no light in it")
+	cast(8690)
+	expect(kind(me) == "cast" and toned(me), "a spell of no school: gold")
+	-- the picture, for who wants it
+	ns.frameSet("player", "castArt", "picture")
+	local a, b = behind(me)
+	expect(kind(me) == "cast" and a == "icon of the spell" and b == a and me.scene._alpha < 0.6 and me.tone._shown == false, "with the picture, in the middle of a cast: its icon behind it")
+	cast(635)
+	a, b = behind(me)
+	expect(kind(me) == "holy" and a == file and b == file and me.scene._coords[1] == me.lit._coords[1] and me.lit._mask ~= nil and me.lit._shown == true
+		and me.tone._shown == false, "Holy Light: the light of a paladin behind it")
+	ns.frameSet("player", "castArt", "none")
+	expect(kind(me) == "cast" and behind(me) == nil and me.tone._shown == false, "one colour: gold, and nothing behind it")
+	ns.frameSet("player", "castArt", "colour")
+	expect(kind(me) == "holy" and toned(me), "and back")
+	mine._OnEvent(mine, "UNIT_SPELLCAST_STOP")
+	casts.player = nil
+
+	-- a target in a fight: what it casts is hidden from us
+	theirs:Show()
+	casts.target = { name = HIDDEN, text = HIDDEN, steady = HIDDEN, spell = HIDDEN }
+	theirs._OnEvent(theirs, "UNIT_SPELLCAST_START")
+	theirs:SetValue(HIDDEN)
+	expect(kind(them) == "cast" and behind(them) == nil and them.tone._shown == true and them.steady._shown == true, "gold: what it is, is hidden")
+	expect(rawequal(them.tone._alphaBy[1], HIDDEN) and them.tone._alphaBy[2] == 0 and them.tone._alphaBy[3] == 0.34,
+		"if it can be interrupted is hidden too: the game takes the gold behind the name away, where the bar is grey")
+	ns.frameSet("target", "castArt", "picture")
+	expect(behind(them) == "icon of the spell" and them.tone._shown == false, "with the picture: its icon is behind it")
+	ns.frameSet("target", "castArt", "colour")
+	expect(rawequal(them.name._text, HIDDEN) and rawequal(them.bar._value, HIDDEN) and rawequal(them.steady._alphaBy[1], HIDDEN)
+		and rawequal(them.shield._alphaBy[1], HIDDEN) and them.shield._shown == true and #errors == 0, "your target casts in a fight: what is hidden is handed on, unread")
+	casts.target = { name = "Heal", text = "Heal", steady = true }
+	theirs._OnEvent(theirs, "UNIT_SPELLCAST_NOT_INTERRUPTIBLE")
+	expect(grey(them) and them.steady._alpha == 1 and them.shield._shown == true and them.shield._alpha == 1 and them.tone._alpha == 0,
+		"it cannot be interrupted: grey, with a shield, and no colour behind it")
+	ns.frameSet("target", "castLook", "plain")
+	expect(grey(them) and them.tone._alpha == 0, "also when a setting is changed meanwhile")
+	ns.frameSet("target", "castLook", "box")
+	casts.target.steady = false
+	theirs._OnEvent(theirs, "UNIT_SPELLCAST_NOT_INTERRUPTIBLE")
+	expect(not grey(them) and them.shield._shown == false and toned(them), "now it can")
+	theirs._OnEvent(theirs, "UNIT_SPELLCAST_STOP")
+	casts.target = nil
+
+	-- where a target's is
+	local picture, buffs = TargetFrame.TargetFrameContainer.FrameTexture, TargetFrame.TargetFrameContent.TargetFrameContentContextual.Auras
+	local function stands(x, y)
+		local p = theirs._point
+		return p[2] == picture and math.abs(p[4] - x) < 0.001 and math.abs(p[5] - y) < 0.001
+	end
+	theirs:Hide()
+	TargetFrame:AnchorAuraContainer()
+	local usual = buffs._point[5]
+	theirs:Show()
+	expect(stands(2, 15) and theirs._wide == 126 and them.bar._point[4] == 17 and them.bar._point[5] == -2 and them.bar._size[2] == 13,
+		"under your target's bars, from one edge of its frame to the other, metal on metal")
+	expect(math.abs(buffs._point[5] - (usual - 13.5)) < 0.001, "the buffs make room for it")
+	ns.frameSet("target", "shape", "joined")
+	expect(theirs._wide > 115 and theirs._wide < 123, "it ends where a round portrait begins")
+	ns.frameSet("target", "shape", "game")
+
+	-- its settings
+	local first, place = nil, them.name.SetPoint -- where the name of the spell begins
+	them.name.SetPoint = function(self, point, ...)
+		if point == "LEFT" then first = select(3, ...) end
+		return place(self, point, ...)
+	end
+	ns.frameSet("target", "castIcon", false)
+	expect(them.icon._shown == false and them.bar._point[4] == 2 and them.bar._size[1] == 122 and me.icon._shown == true, "without the icon the bar is longer")
+	expect(first > them.shield._point[4] + them.shield._size[1] / 2 + 2, "and the shield that is at its beginning then covers nothing of the name")
+	ns.frameSet("target", "castIcon", true)
+	expect(first == 4, "with it the shield is on the icon")
+	them.name.SetPoint = place
+	theirs:Hide()
+	mine._OnEvent(mine, "UNIT_SPELLCAST_START")
+	ns.frameSet("player", "castTime", false)
+	expect(me.time._text == "", "no time")
+	mine:SetCastTimeTextShown(true)
+	expect(me.time._text == "1.5", "Edit Mode's 'Show Cast Time' brings it, in the box")
+	mine:SetCastTimeTextShown(false)
+	ns.frameSet("player", "castTime", true)
+	mine:SetLook("UNITFRAME")
+	expect(me.bar._size[1] == 150 - 4 - 15 and me.bar._size[2] == 13 and me.bar._point[5] == 0, "under your own frame it is smaller")
+	mine:SetLook("CLASSIC")
+	ns.frameSet("player", "castLook", "plain")
+	expect(me.metal[1]._shown == false and me.plate._shown == true and me.bar._size[2] == 21, "plain: no metal")
+	ns.frameSet("player", "castLook", "game")
+	expect(me.bar._shown == false and mine.Border._mask == nil and mine._fill._mask == nil and mine.Text._alpha == 1 and me.time._text == ""
+		and mine.Icon._size[1] == 26 and them.bar._shown == true, "the game's own bar is all there again, in the middle of a cast")
+	ns.frameSet("player", "castLook", "box")
+	expect(me.bar._shown == true and me.name._text == "Fireball" and me.time._text == "1.5" and hiddenPieces(mine), "and back, with the cast in it")
+	mine._OnEvent(mine, "UNIT_SPELLCAST_STOP")
+	mine.isInEditMode = true
+	mine:UpdateShownState()
+	expect(me.bar._value == 0.6 and me.icon._file ~= nil and me.time._text == "1.5" and (me.name._text or "") ~= "", "Edit Mode shows how it will look")
+	expect(kind(me) == "fire" and toned(me), "in the colour of a school")
+	ns.frameSet("player", "castArt", "none")
+	expect(kind(me) == "cast" and me.tone._shown == false and me.bar._value == 0.6, "and without it, at once")
+	ns.frameSet("player", "castArt", "picture")
+	expect(kind(me) == "fire" and behind(me) ~= nil and behind(them) == nil and db.frames.target.castArt == "colour", "the picture: in this bar only")
+	ns.frameSet("player", "castArt", "colour")
+	mine.isInEditMode = false
+	mine:UpdateShownState()
+	expect(me.time._text == "" and #errors == 0, "and stops")
+	mine:Hide()
 end
 
 print("Edit Mode")
@@ -2890,7 +3818,7 @@ local opacity = line(lem.systems[2], "Opacity")
 opacity.set("Modern", 0.5200001)
 expect(opacity.kind == "slider" and db.frames.target.alpha == 0.5 and opacity.formatter(0.5) == "50%", "a slider there, in its steps")
 opacity.set("Modern", 1)
-expect(line(lem.castBar, "Icon of the spell being cast") ~= nil and #lem.castBar == 3 and line(lem.systems[1], "Icon of the spell being cast") == nil
+expect(line(lem.castBar, "Icon of the spell being cast") ~= nil and line(lem.castBar, "Cast bar theme") ~= nil and #lem.castBar == 5 and line(lem.systems[1], "Icon of the spell being cast") == nil
 	and line(lem.systems[2], "Icon of the spell being cast") == nil, "your cast bar has a box of its own there: its settings are at that one")
 lem.castBarButtons[1].click()
 expect(ns.Window.isOpen() and button_("Icon of the spell being cast"), "the button there opens our window at the cast bar")
@@ -2954,13 +3882,16 @@ fire("PLAYER_REGEN_ENABLED")
 expect(over(box.frame, tot), "after the fight the box is over the real one again")
 do
 	local cast, bar = lem.boxes[3], TargetFrame.spellbar
-	expect(cast.name == "PWui · Target: cast bar" and lem.boxes[4].name == "PWui · Focus: cast bar" and #cast.settings == 5 and line(cast.settings, "Move up / down").kind == "slider",
+	expect(cast.name == "PWui · Target: cast bar" and lem.boxes[4].name == "PWui · Focus: cast bar" and #cast.settings == 7 and line(cast.settings, "Move up / down").kind == "slider",
 		"a box for the cast bar of your target and of your focus, with its settings")
-	expect(cast.frame:IsShown() and not lem.boxes[4].frame:IsShown() and over(cast.frame, bar, 12) and cast.frame._size[2] == 112, "over the place where it comes, with the strip of the name")
-	bar._center, cast.frame._center = { 400, 300 }, { 425, 274 } -- dragged 25 right and 20 down (its middle is 6 lower)
+	expect(cast.frame:IsShown() and not lem.boxes[4].frame:IsShown() and over(cast.frame, bar, 7) and cast.frame._size[2] == 107, "over the place where it comes, as high as our bar is")
+	ns.frameSet("target", "castLook", "game")
+	expect(over(cast.frame, bar, 12) and cast.frame._size[2] == 112, "with the strip of the name where it is the game's own")
+	ns.frameSet("target", "castLook", "box")
+	bar._center, cast.frame._center = { 400, 300 }, { 425, 276.5 } -- dragged 25 right and 20 down (its middle is 3.5 lower)
 	cast.callback()
-	expect(db.frames.target.castX == 25 and db.frames.target.castY == -20 and bar._point[4] == 57.5 and bar._point[5] == -11.5 and db.frames.focus.castX == 0, "dragged: the bar follows")
-	expect(math.abs(cast.default.x - 325) < 0.001 and math.abs(cast.default.y - 258) < 0.001, "and Reset Position knows its place")
+	expect(db.frames.target.castX == 25 and db.frames.target.castY == -20 and bar._point[4] == 27 and bar._point[5] == -5 and db.frames.focus.castX == 0, "dragged: the bar follows")
+	expect(math.abs(cast.default.x - 325) < 0.001 and math.abs(cast.default.y - 263) < 0.001, "and Reset Position knows its place")
 	-- a battleground: the game hides where that is
 	local real = bar.GetCenter
 	bar.GetCenter = function() return HIDDEN, HIDDEN end
@@ -2970,7 +3901,7 @@ do
 	expect(#errors == 0 and not cast.frame:IsShown() and box.frame:IsShown() and cast.frame._point[2] == UIParent, "a place the game hides: no box, no error, and the others are there")
 	bar.GetCenter = real
 	lem.callbacks.enter()
-	expect(cast.frame:IsShown() and over(cast.frame, bar, 12), "and back")
+	expect(cast.frame:IsShown() and over(cast.frame, bar, 7), "and back")
 	local page = ns.Window.state()
 	cast.buttons[1].click()
 	expect(ns.Window.isOpen() and select(2, ns.Window.state()) == "target" and button_("Icon of the spell being cast"), "its button opens our window at the cast bar of that frame")
@@ -2979,7 +3910,7 @@ do
 	slash("")
 	ns.frameSet("target", "castX", 0)
 	ns.frameSet("target", "castY", 0)
-	expect(bar._point[4] == 32.5 and bar._point[5] == 8.5, "back")
+	expect(bar._point[4] == 2 and bar._point[5] == 15, "back")
 end
 lem.callbacks.exit()
 lem.editing = false
@@ -3321,8 +4252,13 @@ expect(swatch._enabled == true, "with a colour of your own there is")
 click(swatch)
 picker.r, picker.g, picker.b = 0, 1, 0
 picker.swatchFunc()
+picker.swatchFunc()
+expect(db.color.g ~= 1, "dragged through the colours: not every step of it")
+runTimers(1)
 expect(db.color.g == 1 and same(playerArt._color, 0, math.sqrt(0.3), 0), "its box opens the game's colour picker")
+picker.swatchFunc()
 picker.cancelFunc()
+runTimers(1)
 expect(math.abs(db.color.r - 1) < 0.001 and math.abs(db.color.g - 0.5) < 0.001, "Cancel there puts the colour back")
 click(darkButton)
 expect(db.theme == "dark" and same(playerArt._color, 0.3, 0.3, 0.3) and areaBox._enabled == true, "and back to dark")
@@ -3366,7 +4302,7 @@ menu().list["Bar 4"]()
 expect(menu()._text == "Bar 4" and select(2, ns.Window.state()) == "bar4", "one bar picked in the game's own menu")
 tick("Background behind the bar", false)
 tick("Set the gap between the boxes", true)
-press(gapNumber.more, 6)
+press(gapNumber.more, 8)
 expect(db.bars.bar4.stone == false and db.bars.main.stone == true and db.bars.bar4.gap == 12 and db.bars.main.gap ~= 12 and db.bars.main.ownGap == false,
 	"with one bar picked only that one")
 menu().list["All bars"]()
@@ -3403,7 +4339,11 @@ expect(db.frames.player.between == "none", "and back")
 click(button("Pieces to hide"))
 expect(box("Hide the strip behind the name") and not box("Hide the resting icon") and not number("Size"), "its third: the pieces it can hide")
 click(button("Cast bar"))
-expect(box("Icon of the spell being cast") and number("Size of the icon") and not box("Hide the strip behind the name"), "its fourth: the cast bar")
+expect(box("Icon of the spell being cast") and number("Size of the icon") and button("Metal box").on == true
+	and number("Size of the icon").less._enabled == false and not box("Hide the strip behind the name"), "its fourth: the cast bar")
+click(button("Game's own"))
+expect(db.frames.target.castLook == "game" and number("Size of the icon").less._enabled == true, "the icon of the game's own bar has a size")
+click(button("Metal box"))
 click(button("Combat"))
 expect(box("Glow around it in a fight") and box("Combat icon")._checked == true and number("Size of the combat icon") and not number("Size"), "its fifth: what a fight does")
 tick("Combat icon", false)
@@ -3416,6 +4356,51 @@ expect(db.frames.target.size == 1.2 and db.frames.player.size == 1.2 and math.ab
 menu().list["Player"]()
 expect(number("Opacity").value._text == "100%"
 	and number("Size").value._text == "120%" and box("You and your target together")._checked == true, "another frame, its own settings")
+do -- a number that is still being typed belongs to the frame it was typed for
+	local solid = number("Opacity")
+	local function typing(what)
+		solid.value._text, solid.value._focus = what, true
+		solid.value._OnEditFocusGained(solid.value)
+		solid.value.ClearFocus = function(self) self._focus = false; self._OnEditFocusLost(self) end
+	end
+	typing("50")
+	menu().list["Target"]()
+	expect(db.frames.player.alpha == 0.5 and db.frames.target.alpha == 1 and solid.value._focus == false and solid.value._text == "100%", "another frame picked while a number is typed: it goes to the first one")
+	menu().list["Player"]()
+	typing("60")
+	menu().list["All frames"]()
+	expect(db.frames.player.alpha == 0.6 and db.frames.target.alpha == 1 and db.frames.focus.alpha == 1, "not to all of them either")
+	menu().list["Player"]()
+	ns.frameSet("player", "alpha", 1)
+	menu().list["Party"]()
+	click(button("Portrait"))
+	expect(box("Joined")._enabled ~= false, "the party's themes")
+	ns.frameSet("party", "own", false)
+	expect(box("Joined")._enabled == false and box("Joined")._alpha == 0.5, "are grey with the game's own party frames")
+	ns.frameSet("party", "own", true)
+	expect(box("Joined")._enabled == true and box("Joined")._alpha == 1, "and not with ours")
+	menu().list["Player"]()
+	click(button("Look"))
+end
+do -- all of them at once: what depends on another setting can be used there too
+	menu().list["All frames"]()
+	ns.Window.part("bars")
+	local name = box("Name inside the health bar")
+	expect(name._enabled ~= false, "'All frames': a setting one of them has a use for can be changed")
+	local was = {}
+	for _, key in ipairs(ns.FRAMES) do was[key] = db.frames[key].shape end
+	for _, key in ipairs(ns.FRAMES) do if was[key] then ns.frameSet(key, "shape", "cut") end end
+	ns.Window.refresh()
+	local free = false
+	for _, o in ipairs(ns.FRAME_OPTIONS) do
+		if o.name == "bigHealth" then for key in pairs(o.on) do free = free or o.needs(db.frames[key]) end end
+	end
+	expect(name._enabled == free, "and is grey when none has")
+	for _, key in ipairs(ns.FRAMES) do if was[key] then ns.frameSet(key, "shape", was[key]) end end
+	menu().list["Player"]()
+	click(button("Look"))
+	expect(#errors == 0, "(back to the player)")
+end
 do -- the places of the two, by typed numbers
 	local away, high = number("Distance from the middle"), number("Height from the bottom")
 	local function type_(line, what, esc)
@@ -3427,7 +4412,25 @@ do -- the places of the two, by typed numbers
 	expect(away.value._enabled == false and away.less._enabled == false, "without 'Place by numbers' they cannot be typed")
 	type_(away, "123")
 	expect(db.frames.player.away == 300, "and what is typed then is not taken")
+	local redraw, again = ns.EditMode.redraw, 0
+	ns.EditMode.redraw = function() again = again + 1 end
 	tick("Place by numbers", true)
+	runTimers(1)
+	expect(again == 1, "the settings open in Edit Mode show where they stand now")
+	ns.framePlace("player", 321, 210)
+	runTimers(1)
+	expect(again == 2 and away.value._text == "321", "and where they were dragged to")
+	ns.EditMode.redraw = redraw
+	do -- a change of a frame dresses the frames, not every window again
+		local refresh, times = ns.Skin.refresh, 0
+		ns.Skin.refresh = function(...) times = times + 1; return refresh(...) end
+		ns.frameSet("player", "high", 200)
+		expect(times == 0, "one frame's setting leaves the rest alone")
+		ns.set("statusText", not db.statusText)
+		ns.set("statusText", not db.statusText)
+		expect(times == 2, "(others do not)")
+		ns.Skin.refresh = refresh
+	end
 	expect(away.value._enabled == true and db.frames.target.byNumber == true, "with it they can, for the two at once")
 	type_(away, "420")
 	type_(high, " 180 ")
@@ -3516,6 +4519,8 @@ do
 	local _, _, low = ns.Window.state()
 	expect(low >= -ns.Window.ROOM, "it fits with the frames too (" .. low .. ")")
 end
+click(button("Large square"))
+expect(db.mapShape == "large" and box("Studded").on == true and Minimap:GetScale() > 1, "a bigger one, in the same frames")
 click(button("Round"))
 expect(box("Studded") == nil, "the round one has the game's ring: no frames to pick")
 local rowOf, solid = number("Icons in a row"), number("Background opacity")
@@ -3800,22 +4805,23 @@ do
 			and near(spot, "BOTTOMLEFT", UIParent, 800 - 277 / 2, 220), "Edit Mode shows the box where the game has them")
 		spot._left, spot._center, spot.GetBottom = 40, { 180, 200 }, function() return 150 end
 		own.callback(spot, "Modern", "BOTTOMLEFT", 40, 150)
-		expect(db.rollPlaces.Modern.x == 40 and near(holder, "BOTTOM", spot, 0, 0) and near(rolls[1], "CENTER", holder, 0, 50) and near(rolls[2], "CENTER", holder, 0, 150),
+		expect(db.rollPlaces.Modern.x == 40 and near(rolls[1], "CENTER", spot, 0, 50) and near(rolls[2], "CENTER", spot, 0, 150) and rolls[1]._point[3] == "BOTTOM",
 			"dragged, with a roll open: they come along, one over the other")
+		expect(near(holder, "TOPLEFT", BottomManagedFrameContainer, 12, -7), "their holder does not: the game stands its other notes on it")
 		lem.editing = false
 		lem.callbacks.exit()
-		expect(not spot:IsShown() and near(holder, "BOTTOM", spot, 0, 0), "Edit Mode closed: they stay there")
+		expect(not spot:IsShown() and near(rolls[1], "CENTER", spot, 0, 50), "Edit Mode closed: they stay there")
 		rollLoot(0)
 		rollLoot(3)
-		expect(near(holder, "BOTTOM", spot, 0, 0) and near(rolls[3], "CENTER", holder, 0, 250), "the next roll comes there too, whatever the game lays out")
+		expect(near(rolls[3], "CENTER", spot, 0, 250), "the next roll comes there too, whatever the game lays out")
 		spot._center = { 180, 700 }
 		own.callback(spot, "Modern", "TOPLEFT", 40, -100)
-		expect(near(holder, "TOP", spot, 0, 0) and near(rolls[1], "CENTER", holder, 0, -50) and near(rolls[3], "CENTER", holder, 0, -250) and rolls[3]._point[3] == "TOP",
+		expect(near(rolls[1], "CENTER", spot, 0, -50) and near(rolls[3], "CENTER", spot, 0, -250) and rolls[3]._point[3] == "TOP",
 			"in the upper half of the screen the next one comes under the first")
-		holder.IsProtected, combat = function() return true end, true
+		rolls[1].IsProtected, combat = function() return true end, true
 		rollLoot(2)
-		expect(near(holder, "TOPLEFT", BottomManagedFrameContainer, 12, -7), "in a fight what the game protects is left alone")
-		holder.IsProtected, combat = function() return false end, false
+		expect(near(rolls[1], "CENTER", holder, 0, 50) and near(rolls[2], "CENTER", spot, 0, -150), "in a fight what the game protects is left alone")
+		rolls[1].IsProtected, combat = nil, false
 		rollLoot(2)
 		lem.callbacks.create("Raid", 3, "Modern")
 		lem.callbacks.rename("Raid", "Raids", 3)
@@ -3867,10 +4873,164 @@ do
 		ns.set("buttonFrame", "game")
 		C_Texture.GetAtlasInfo = info
 	end
-	expect(near(Minimap.ZoomIn, "CENTER", Minimap, 102, -78) and near(MinimapCluster.DielFrame, "CENTER", MinimapCluster.MinimapContainer, 99, 88),
-		"the zoom buttons and the sun are at its corners")
+	-- The sun is at x, y of the header's units, three quarters of its size, at every size of the map.
+	local function sunAt(x, y, size)
+		local f, k = MinimapCluster.DielFrame, MinimapCluster.MinimapContainer:GetScale()
+		size = size or 0.75
+		return math.abs(f:GetScale() * k - size) < 0.001 and math.abs(f._point[4] * size - x) < 0.6 and math.abs(f._point[5] * size - y) < 0.6
+			and near(f, "CENTER", MinimapCluster.MinimapContainer, f._point[4], f._point[5])
+	end
+	expect(near(Minimap.ZoomIn, "CENTER", Minimap, 102, -78) and sunAt(99, 88), "the zoom buttons and the sun, a little smaller, are at its corners")
+	do -- where it stands: under the header, or with the header inside
+		local cluster, c, zone, mail, day = MinimapCluster, MinimapCluster.MinimapContainer, MinimapCluster.ZoneTextButton, MinimapCluster.IndicatorFrame, MinimapCluster.DielFrame
+		local function size(f, w, h) return math.abs(f._size[1] - w) < 0.6 and math.abs(f._size[2] - h) < 0.6 end
+		local function top(k) return -c._point[5] * k + c._size[2] * k / 2 - 106 * k * Minimap:GetScale() end -- of the metal, from the header's top
+		expect(size(c, 212, 204) and near(c, "TOP", cluster, 10, -30) and math.abs(top(1) - 26) < 0.1 and Minimap:GetScale() == 1,
+			"the map goes up to the header, 3 px under it")
+		expect(size(cluster, 232, 234), "and what holds it is as big as the two")
+		cluster:SetEditModeScale(0.8)
+		cluster:SetHeaderUnderneath(false)
+		expect(math.abs(top(0.8) - 26) < 0.1 and day._point[5] * 0.75 + 15.75 <= 0.8 * 106 + 2.1, "at another size too, with the sun not in the calendar")
+		cluster:SetEditModeScale(1)
+		cluster:SetHeaderUnderneath(false)
+		ns.set("mapHideList", false)
+		expect(size(c, 230, 258) and sunAt(99, 88), "with the game's list of addons there, it keeps its room")
+		ns.set("mapHideList", true)
+		expect(size(c, 212, 204), "and takes it again")
+		cluster:SetHeaderUnderneath(true)
+		expect(size(c, 212, 220) and near(c, "BOTTOM", cluster, 10, 30), "with the header under it: down to the header")
+		cluster:SetHeaderUnderneath(false)
+
+		ns.set("mapShape", "large")
+		expect(GetMinimapShape() == "SQUARE" and Minimap._mask == "Interface\\Buttons\\WHITE8X8" and Minimap:GetScale() == 1.25 and size(c, 265, 265)
+			and near(c, "TOP", cluster, 10, 0), "a large one: from the top of the header to where the ring ended")
+		expect(near(zone, "TOP", c, 0, -11.75) and size(cluster, 285, 265), "the header is inside it, at its upper edge")
+		local pins = Minimap:GetFrameLevel() + 12
+		expect(zone:GetFrameLevel() > pins and GameTimeFrame:GetFrameLevel() > pins and mail:GetFrameLevel() > pins, "and over it, and over its pins")
+		expect(sunAt(-(99 + 0.3) * 1.25, -(99 + 1.1) * 1.25), "the middle of the sun is where the metal of its lower left corner meets")
+		ns.set("mapFrame", "plunder")
+		expect(sunAt(-(99 + 1.5) * 1.25, -(99 + 1.5) * 1.25), "in another frame too, at once")
+		ns.set("mapFrame", "match")
+		expect(near(mail, "TOP", cluster.Tracking.Button, 0, -1) and mail._point[3] == "BOTTOM", "a letter comes under the magnifier")
+		local plus, minus = Minimap.ZoomIn, Minimap.ZoomOut
+		expect(near(plus, "CENTER", Minimap, 86, -70) and near(minus, "CENTER", Minimap, 86, -87) and plus:GetFrameLevel() > pins
+			and plus:IsShown() and minus:IsShown() and minus:GetAlpha() == 0.7, "+ and - are inside, and seen without the mouse")
+		plus:Show(); minus:Show() -- the mouse comes, and goes
+		expect(plus:GetAlpha() == 1 and minus:GetAlpha() == 1, "with it on the map in full")
+		plus:Hide(); minus:Hide()
+		expect(plus:IsShown() and minus:IsShown() and plus:GetAlpha() == 0.7, "and when it leaves they stay")
+		do
+			local was = db.mapBoxAngle
+			local function drag(angle)
+				cursor[1], cursor[2] = 500 + 300 * math.cos(math.rad(angle)), 500 + 300 * math.sin(math.rad(angle))
+				bag._OnDragStart(bag); bag._OnUpdate(bag)
+				return bag._point[4], bag._point[5]
+			end
+			local function round(s) -- dragged all the way round, a large one drawn at this size
+				local bad, highest, jump, lastX, lastY = nil, -200, 0, drag(359)
+				for angle = 0, 359 do
+					local x, y = drag(angle)
+					local out = math.max(math.abs(x), math.abs(y))
+					if out > math.max(105, 98 / s + 15.5) + 0.01 or out < 97 then bad = angle .. " is not at the edge" end
+					if math.abs(x) < 98 / s + 15.4 and y > 99 - (26 + 25) / s - 15.4 then bad = angle .. " is on the header or the letter" end
+					if math.abs(x + 99) < 13.5 / s + 15.4 and math.abs(y + 99) < 13.5 / s + 15.4 then bad = angle .. " is on the sun" end
+					if x < 0 then highest = math.max(highest, y) end
+					if angle > 100 and angle < 200 then jump = math.max(jump, math.abs(y - lastY)) end
+					lastX, lastY = x, y
+				end
+				bag._OnDragStop(bag)
+				return bad, highest, jump
+			end
+			local bad, highest, jump = round(1.25)
+			expect(bad == nil, "the button of the box is at the edge, never on the header, the letter or the sun: " .. (bad or "at every angle"))
+			expect(highest == 105 and jump < 4 and bag._clamped == true, "on the left it goes up to the corner without a stop, beside the header, and never off the screen")
+			cluster:SetEditModeScale(0.5)
+			cluster:SetHeaderUnderneath(false)
+			bad, highest = round(0.5 * Minimap:GetScale())
+			expect(bad == nil and highest == 105 and select(1, drag(140)) < -110, "a map no wider than its header: there it goes further out beside it: " .. (bad or "at every angle"))
+			bag._OnDragStop(bag)
+			cluster:SetEditModeScale(1)
+			cluster:SetHeaderUnderneath(false)
+			db.mapBoxAngle = 170
+			ns.apply()
+			expect(near(bag, "CENTER", Minimap, -105, 24), "on the left it is on the frame, as at the small one")
+			db.mapBoxAngle = was
+			ns.apply()
+		end
+		cluster:SetEditModeScale(0.5)
+		cluster:SetHeaderUnderneath(false)
+		expect(math.abs(212 * 0.5 * Minimap:GetScale() - 210) < 0.1 and near(zone, "TOP", c, 0, -(7 * 210 / 212 + 3)), "never smaller than the header is wide")
+		cluster:SetEditModeScale(1)
+		cluster:SetHeaderUnderneath(true)
+		expect(near(c, "BOTTOM", cluster, 10, 0) and near(zone, "BOTTOM", c, 0, 11.75) and sunAt(-124.1, 124.1)
+			and near(Minimap.ZoomIn, "CENTER", Minimap, 86, -70 + 26 / 1.25)
+			and near(mail, "BOTTOM", cluster.Tracking.Button, 0, 1), "the header underneath: inside at the lower edge, and the zoom buttons over it")
+		cluster:SetHeaderUnderneath(false)
+		cluster:UpdateMinimapConfig()
+		expect(size(c, 265, 265), "the game sizes it anew: ours again")
+		do -- the buffs and debuffs of the game's own layout, on a screen of 1745 x 982 with the minimap in its corner
+			local scaleOf, folds, consolidates = Minimap.GetEffectiveScale, false, false
+			local arrow, icons = BuffFrame.CollapseAndExpandButton, DebuffFrame.AuraContainer
+			local function at(f, corner, x) return near(f, corner, f == arrow and BuffFrame or DebuffFrame, x, 0) end
+			expect(at(arrow, "TOPRIGHT", 0) and at(icons, "TOPRIGHT", 0), "(they hang where the game put them)")
+			Minimap.GetEffectiveScale = function() return 1.25 end
+			GetCVarBool = function(name) return name == "collapseExpandBuffs" and folds or name == "consolidateBuffs" and consolidates end
+			Minimap._rect = { 1488.75 / 1.25, 725.75 / 1.25, 198, 198 }
+			BuffFrame._rect, DebuffFrame._rect = { 1090, 837, 400, 135 }, { 1195, 737, 280, 90 }
+			ns.Auras.beside()
+			-- (a button at the edge reaches 6 + 15.5 over the map, and 3 are free beside it: 24.5 in the map's units)
+			local free = 1488.75 - 24.5 * 1.25
+			expect(at(arrow, "TOPRIGHT", free - 1475) and at(icons, "TOPRIGHT", free - 1475), "the buffs and debuffs are beside a large map and the buttons at its edge")
+			BuffFrame:UpdateAuraContainerAnchor()
+			expect(at(arrow, "TOPRIGHT", free - 1475), "the game lays them out again: aside again")
+			folds = true
+			BuffFrame:UpdateAuraButtons()
+			expect(at(arrow, "TOPRIGHT", free - 1490), "with the arrow that folds them, it is the one that is beside the map")
+			consolidates = true
+			BuffFrame:UpdateAuraButtons()
+			expect(at(arrow, "TOPRIGHT", free - 1475), "it is not there when they are gathered")
+			arrow:SetScale(2)
+			BuffFrame:UpdateAuraButtons()
+			expect(at(arrow, "TOPRIGHT", (free - 1460) / 2), "in the arrow's own units when the icons are larger")
+			arrow:SetScale(1)
+			BuffFrame._rect = { 1058, 837, 400, 135 }
+			BuffFrame:UpdateAuraButtons()
+			expect(at(arrow, "TOPRIGHT", 0), "those that stand clear of it stay where the player put them")
+			BuffFrame._rect = { 1090, 580, 400, 135 }
+			BuffFrame:UpdateAuraButtons()
+			expect(at(arrow, "TOPRIGHT", 0), "and so do those under the map")
+			BuffFrame._rect = { 1345, 837, 400, 135 }
+			BuffFrame:UpdateAuraButtons()
+			expect(at(arrow, "TOPRIGHT", 0), "and those that begin on its other half")
+			-- the mirror image: the map in the left corner, the buffs go to the right
+			Minimap._rect[1], BuffFrame._rect = 8.75 / 1.25, { 255, 837, 400, 135 }
+			BuffFrame.AuraContainer.addIconsToRight = true
+			BuffFrame:UpdateAuraContainerAnchor()
+			expect(at(arrow, "TOPLEFT", 8.75 + (198 + 24.5) * 1.25 - 270), "on the other side of the map they go to the other side")
+			BuffFrame.AuraContainer.addIconsToRight = nil
+			Minimap._rect[1], BuffFrame._rect = 1488.75 / 1.25, { 1090, 837, 400, 135 }
+			BuffFrame:UpdateAuraContainerAnchor()
+			expect(at(arrow, "TOPRIGHT", free - 1475), "(back)")
+			local combat, protected = InCombatLockdown, BuffFrame.IsProtected
+			InCombatLockdown, BuffFrame.IsProtected = function() return true end, function() return true end
+			ns.set("mapShape", "round")
+			expect(at(icons, "TOPRIGHT", 0) and at(arrow, "TOPRIGHT", free - 1475), "a round map: where the game has them, but what is protected is not touched in a fight")
+			InCombatLockdown, BuffFrame.IsProtected = combat, protected
+			fire("PLAYER_REGEN_ENABLED")
+			expect(at(arrow, "TOPRIGHT", 0), "after it, it is")
+			Minimap._rect, BuffFrame._rect, DebuffFrame._rect, GetCVarBool = nil, nil, nil, nil
+			Minimap.GetEffectiveScale = scaleOf
+			ns.set("mapShape", "large")
+		end
+		ns.set("mapShape", "square")
+		expect(Minimap:GetScale() == 1 and size(c, 212, 204) and near(c, "TOP", cluster, 10, -30) and near(zone, "TOP", cluster, 10, 0)
+			and near(mail, "TOPLEFT", zone, 0, 0), "and the small one again")
+		expect(not plus:IsShown() and plus:GetAlpha() == 1, "there + and - come with the mouse, as in the game")
+		plus:Show(); plus:Hide()
+		expect(not plus:IsShown(), "and go with it")
+	end
 	MinimapCluster:SetEditModeScale(1.5)
-	expect(near(MinimapCluster.DielFrame, "CENTER", MinimapCluster.MinimapContainer, 148.5, 132), "at every size of the minimap")
+	expect(sunAt(148.5, 132), "at every size of the minimap")
 	MinimapCluster:UpdateMinimapConfig()
 	expect(Minimap._mask == "Interface\\Buttons\\WHITE8X8", "the game puts its round mask back: ours again")
 	HybridMinimap = { CircleMask = tex() }
@@ -3888,8 +5048,39 @@ do
 	expect(near(round, "CENTER", Minimap, 105 - 10 / math.sqrt(2), 105 - 10 / math.sqrt(2)), "one that does not follow by itself goes to the corner it was nearest")
 	ns.set("mapShape", "round")
 	expect(near(round, "CENTER", Minimap, 74.2, 74.2) and near(libs, "CENTER", Minimap, 0, 101), "and round again")
+	do -- without the box, on the large one: those that belong under the header and the sun
+		round:SetPoint("CENTER", Minimap, "CENTER", 30, 100)
+		local four = { round, icon("AlphaMinimapButton", 10, 104), icon("BetaMinimapButton", -74, -74), icon("GammaMinimapButton", -80, -68) }
+		ns.apply()
+		ns.set("mapShape", "large")
+		local function bad()
+			local k = Minimap:GetScale() * 1.5 -- (the size of Edit Mode here: the header does not grow with it)
+			for i, f in ipairs(four) do
+				local x, y = f._point[4], f._point[5]
+				if math.abs(x) < 98 / k + 15.4 and y > 99 - (26 + 25) / k - 15.4 then return f._name .. " is on the header" end
+				if math.abs(x + 99) < 13.5 / k + 15.4 and math.abs(y + 99) < 13.5 / k + 15.4 then return f._name .. " is on the sun" end
+				for j = i + 1, #four do
+					local g = four[j]._point
+					if math.abs(g[4] - x) < 29 and math.abs(g[5] - y) < 29 then return f._name .. " and " .. four[j]._name .. " lie on each other" end
+				end
+			end
+		end
+		expect(bad() == nil, "the large one without the box: no button on the header, the sun or another one: " .. (bad() or "none"))
+		local places = {}
+		for i, f in ipairs(four) do places[i] = f._point[4] .. " " .. f._point[5] end
+		ns.apply()
+		for i, f in ipairs(four) do expect(places[i] == f._point[4] .. " " .. f._point[5], "and they stay where they are") end
+		ns.set("mapShape", "round")
+		expect(near(four[1], "CENTER", Minimap, 105 * math.cos(math.atan2(100, 30)), 105 * math.sin(math.atan2(100, 30)))
+			and near(four[3], "CENTER", Minimap, -105 / math.sqrt(2), -105 / math.sqrt(2)), "on the round one again each is at its own angle")
+		for i = 2, 4 do four[i]._parent, four[i]._shown = nil, false end
+		round:SetPoint("CENTER", Minimap, "CENTER", 74.2, 74.2)
+	end
+	expect(Minimap:GetScale() == 1 and MinimapCluster.MinimapContainer._size[1] == 230 and MinimapCluster.MinimapContainer._size[2] == 258
+		and near(MinimapCluster.MinimapContainer, "TOP", MinimapCluster, 10, -30) and near(MinimapCluster.ZoneTextButton, "TOP", MinimapCluster, 10, 0),
+		"its size and place are the game's")
 	expect(Minimap._mask == "ui-hud-minimap-frame-generic-mask" and ringArt._alpha == 1 and GetMinimapShape() == "ROUND"
-		and near(Minimap.ZoomIn, "CENTER", Minimap, 88, -68) and near(MinimapCluster.DielFrame, "CENTER", MinimapCluster.MinimapContainer, 82.5, 129)
+		and near(Minimap.ZoomIn, "CENTER", Minimap, 88, -68) and sunAt(82.5, 129, 1)
 		and HybridMinimap.CircleMask._file == "Interface\\CharacterFrame\\TempPortraitAlphaMask", "the game's own minimap is back")
 	expect(same(sunRing._color, 0.3, 0.3, 0.3) and sunFace._color == nil and same(AddonCompartmentFrame.StateTexture._color, 0.3, 0.3, 0.3)
 		and same(GameTimeFrame.StateTexture._color, 0.65, 0.65, 0.65), "the sun's ring, the addon list and the calendar are in the theme")
@@ -3919,8 +5110,8 @@ do
 	fire("PLAYER_REGEN_ENABLED")
 	PlayerFrame_UpdateHealthBarVisuals()
 	expect(over._shown == false, "after it ours goes")
-	expect(#errors == 0 and box.HealthBar.high > 40 and box.RightText.points.RIGHT[3] == -2 and box.RightText.points.RIGHT[4] == 0
-		and box.LeftText.points.LEFT[3] > 12 and box.LeftText.points.LEFT[4] == 0, "then the bar is tall, with its numbers where the game has them, clear of the portrait")
+	expect(#errors == 0 and box.HealthBar.high > 40 and math.abs(gameWidens(box) + box.RightText.points.RIGHT[3] - 206.5) < 0.05 and box.RightText.points.RIGHT[4] == 0
+		and box.LeftText.points.LEFT[3] > 12 and box.LeftText.points.LEFT[4] == 0, "then the bar is tall, with its numbers a little off the metal, clear of the portrait")
 	again.frameSet("player", "manaTall", 1.6)
 	expect(#errors == 0 and box.RightText.points.RIGHT[4] == 0 and PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.ManaBarArea.ManaBar.high > 16, "and a taller mana bar does not move them")
 	again.frameSet("player", "manaTall", 1)
@@ -3941,8 +5132,7 @@ do
 	EventRegistry.list = {}
 	EventRegistry.RegisterFrameEventAndCallback = EventRegistry.RegisterCallback
 	EditModeSystemSettingsDialog = frameStub("EditModeSystemSettingsDialog")
-	EDIT_MODE_MODERN_SYSTEM_MAP = {}
-	C_EditMode = { GetLayouts = function() return { activeLayout = 1, layouts = {} } end }
+	EDIT_MODE_MODERN_SYSTEM_MAP, EDIT_MODE_CLASSIC_SYSTEM_MAP, EDIT_MODE_GAMEPAD_SYSTEM_MAP = {}, {}, {}
 	Enum.EditModeSettingDisplayType = { Dropdown = 0, Checkbox = 1, Slider = 2 }
 	CopyTable = function(t) return Mixin({}, t) end
 	securecallfunction = function(fn, ...) return fn(...) end
@@ -3984,7 +5174,7 @@ do
 		function lib.internal.CreateExtension() return frameStub() end
 	end)
 	local lem = again.LibEditMode
-	EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", { activeLayout = 1 })
+	EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", C_EditMode.GetLayouts())
 	local ours = { targettarget = PWuiForeverTargetTargetBox, focustarget = PWuiForeverFocusTargetBox, target = PWuiForeverTargetCastBox,
 		focus = PWuiForeverFocusCastBox, map = PWuiForeverMinimapBox, rolls = PWuiForeverLootRollBox }
 	local count = 0
@@ -4004,6 +5194,111 @@ do
 	manager:Hide()
 	expect(drawn() == 0 and not ours.rolls:IsShown(), "and gone with Edit Mode")
 
+	-- The boxes with a place in each layout: the minimap's icons and the loot rolls
+	print("A new layout of Edit Mode")
+	do
+		local db, names = again.db, editLayouts.names
+		local OWN = 3 -- the game's own layouts: they come first, and are not in the list
+		local function use(number)
+			editLayouts.active = number
+			EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", C_EditMode.GetLayouts())
+			runTimers()
+		end
+		-- One of the game's own, by the library's name for it: fengari walks the library's list of them from its end, so
+		-- their numbers are others here than in the game.
+		local function useOwn(name)
+			for number = 1, OWN do
+				use(number)
+				if lem:GetActiveLayoutName() == name then return end
+			end
+			error("no layout " .. name)
+		end
+		-- As the game makes one: its window for the name (source: the layout whose "Copy" it was, by the name it has in this
+		-- client; none for "New Layout"), the list saved with it in it, then the new one is in use. An account's layout comes
+		-- before the character's own.
+		local function make(name, at, source)
+			manager:ShowNewLayoutDialog(source and { layoutName = source })
+			table.insert(names, at, name)
+			EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+			use(OWN + at)
+		end
+		-- where its left side is: dragged to the left as far as it hangs from its button, it would be back there
+		ours.map.GetLeft = function(self) return self._point and self._point[2] == UIParent and self._point[4] or 100 end
+		local function drop(f, x, y) -- as the library does it
+			f:ClearAllPoints()
+			f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
+			lem.frameCallbacks[f](f, lem:GetActiveLayoutName(), "TOPLEFT", x, y)
+		end
+		local function drag(x, y) -- both boxes, in the layout in use
+			drop(ours.map, x, -y)
+			drop(ours.rolls, x + 5, -y - 5)
+		end
+		local function is(p, x, y) return p ~= nil and p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == x and p[5] == -y end
+		local function stand(x, y) return is(ours.map._point, x, y) and is(ours.rolls._point, x + 5, y + 5) end
+		local function has(layout, x, y)
+			local map, rolls = db.mapBoxPlaces[layout], db.rollPlaces[layout]
+			if not x then return map == nil and rolls == nil end
+			return map ~= nil and rolls ~= nil and map.x == x and map.y == -y and rolls.x == x + 5 and rolls.y == -y - 5
+		end
+
+		names[1] = "Old" -- a character's own, from before the addon
+		EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+		manager:Show()
+		useOwn("Modern")
+		drag(210, 40)
+		expect(has("Modern", 210, 40) and has("Old"), "the boxes are dragged in one of the game's own layouts")
+		make("Raid", 1, "Modern")
+		expect(lem:GetActiveLayoutName() == "Raid" and stand(210, 40) and has("Raid", 210, 40), "a new account layout before a character's one: the boxes stay where they stood")
+		expect(has("Old"), "and the character's, which had no place for them, is not given one")
+		drag(220, 50)
+		expect(has("Raid", 220, 50) and has("Modern", 210, 40), "dragged in the new one: the one it was made from keeps its own")
+
+		use(OWN + 2)
+		drag(230, 60)
+		useOwn("Modern")
+		make("Arena", 2, "Raid")
+		expect(lem:GetActiveLayoutName() == "Arena" and stand(220, 50) and has("Arena", 220, 50) and has("Old", 230, 60),
+			"where the character's has a place: the new one gets its own all the same, and the character's keeps it")
+
+		use(OWN + 3)
+		expect(lem:GetActiveLayoutName() == "Old" and stand(230, 60), "(the character's in use)")
+		make("Duel", 3, "Raid")
+		expect(lem:GetActiveLayoutName() == "Duel" and has("Duel", 220, 50), "a copy of another one, put in before the one in use: it has the place")
+		expect(stand(220, 50), "and the boxes go there, though it has the number the one in use had")
+
+		LAYOUT_STYLE_MODERN, LAYOUT_STYLE_CLASSIC, LAYOUT_STYLE_GAMEPAD = "Moderno", "Clasico", "Mando"
+		useOwn("Classic")
+		drag(240, 70)
+		useOwn("Gamepad")
+		drag(250, 80)
+		for i, one in ipairs({ { "Moderno", 210, 40 }, { "Clasico", 240, 70 }, { "Mando", 250, 80 } }) do
+			use(OWN + 1)
+			make("Copia " .. i, #names + 1, one[1])
+			expect(stand(one[2], one[3]) and has("Copia " .. i, one[2], one[3]), "a copy of the game's own layout in a client that calls it " .. one[1])
+		end
+		make("Moderno", #names + 1, "Raid")
+		drag(260, 90)
+		useOwn("Modern")
+		make("Copia 4", #names + 1, "Moderno")
+		expect(stand(260, 90) and has("Modern", 210, 40), "a copy of the player's own layout of that name is one of that, not of the game's")
+		LAYOUT_STYLE_MODERN, LAYOUT_STYLE_CLASSIC, LAYOUT_STYLE_GAMEPAD = nil, nil, nil
+
+		use(OWN + 1)
+		make("New", #names + 1)
+		expect(stand(220, 50) and has("New", 220, 50), "New Layout: the boxes stay where they stood")
+		useOwn("Classic")
+		make("Newer", 1)
+		expect(lem:GetActiveLayoutName() == "Newer" and stand(240, 70), "also from one of the game's own, and before all the others")
+		expect(#errors == 0, "no error was printed")
+
+		manager:Hide()
+		ours.map.GetLeft = nil
+		editLayouts.names, db.mapBoxPlaces, db.rollPlaces = {}, {}, {}
+		EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+		use(1)
+	end
+
+	print("In a battleground")
 	local own = {}
 	for _, f in ipairs(pieces) do
 		hides[f], own[f] = true, { rawget(f, "GetCenter") or false, rawget(f, "GetWidth") or false, rawget(f, "GetHeight") or false }
@@ -4038,7 +5333,8 @@ do
 	for k, v in pairs(was) do manager[k] = v or nil end
 	EventRegistry.list, EventRegistry.RegisterFrameEventAndCallback = events, nil
 	CreateFrame, PWuiForeverDB = plainFrame, saved
-	EditModeSystemSettingsDialog, EDIT_MODE_MODERN_SYSTEM_MAP, C_EditMode, CopyTable, securecallfunction = nil, nil, nil, nil, nil
+	EditModeSystemSettingsDialog, EDIT_MODE_MODERN_SYSTEM_MAP, EDIT_MODE_CLASSIC_SYSTEM_MAP, EDIT_MODE_GAMEPAD_SYSTEM_MAP = nil, nil, nil, nil
+	CopyTable, securecallfunction = nil, nil
 	Enum.EditModeSettingDisplayType = nil
 end
 
@@ -4049,7 +5345,7 @@ local kept = {}
 for _, g in ipairs({ "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "PetFrameTexture", "PetFrameHealthBar",
 	"UnitFramePortrait_Update", "EditModeManagerFrame", "EventRegistry", "Enum", "MainActionBar", "BagsBar", "MicroMenu",
 	"CharacterMicroButton", "OverrideActionBar", "PlayerCastingBarFrame", "MainMenuBarBackpackButton", "CharacterBag0Slot",
-	"PlayerFrame_ToVehicleArt", "PlayerFrame_ToPlayerArt", "UnitFactionGroup", "BuffFrame", "CharacterFrame", "MerchantFrame",
+	"PlayerFrame_ToVehicleArt", "PlayerFrame_ToPlayerArt", "UnitFactionGroup", "BuffFrame", "DebuffFrame", "CharacterFrame", "MerchantFrame",
 	"QuestLogPopupDetailFrame", "ContainerFrame1", "TradeFrame", "BankFrame", "GameMenuFrame", "WorldMapFrame", "PlayerSpellsFrame", "ShowUIPanel",
 	"MultiBarRight", "DamageMeter", "ObjectiveTrackerFrame", "ChatFrame1", "ChatFrame1Tab", "CHAT_FRAMES", "UIPanelWindows", "issecurevariable", "NewWindow",
 	"Questie_BaseFrame", "C_AddOns", "PaperDollFrame", "MainStatusTrackingBarContainer", "MinimapCompassTexture", "MinimapCluster", "GroupLootContainer", "BottomManagedFrameContainer", "GetBottomManagedFrameContainer", "UnitFrameHealthBar_Update",
@@ -4085,6 +5381,30 @@ expect(old.db.frames.target.classHealth == false and old.db.frames.party.classNa
 expect(old.db.dark == nil and old.db.darkness == nil and old.db.classHealth == nil and old.db.minimap == false, "the old keys are gone, the rest is untouched")
 expect(old.db.frames.party.partyStone == "game" and old.db.frames.player.shape == "joined"
 	and old.db.frames.party.shape == "square" and old.db.frames.target.shape == "vine", "a look that is not there (any more) is the usual one, the others stay")
+
+do -- the height of the portrait was one for all themes, and came along into one with a box of its own
+	logOut()
+	frames, timers, PWuiForeverMinimapButton = {}, {}, nil
+	PWuiForeverDB = { frames = { player = { shape = "shadow", faceHigh = -9, faceSize = 1.1, castArt = true }, target = { shape = "shadow", faceHigh = -9, faceSize = 1.1 }, focus = { shape = "joined", faceHigh = -9 } } }
+	local again = load()
+	local mine, his, focus = again.db.frames.player, again.db.frames.target, again.db.frames.focus
+	expect(#errors == 0 and mine.faceHigh == 0 and his.faceHigh == 0 and mine.faceSize == 1.1 and focus.faceHigh == -9, "there it stands in the theme's own place, as big as it was; in the theme it was set for it stays")
+	expect(mine.castArt == "colour", "the cast bar's background was a box to tick: it is the colour now")
+	again.frameSet("player", "shape", "joined")
+	expect(mine.faceHigh == -9 and his.faceHigh == -9 and his.shape == "joined", "back in one of those: the height it had, your target's too")
+	again.frameSet("player", "faceHigh", 5)
+	again.frameSet("target", "shape", "blade")
+	expect(mine.faceHigh == 0 and his.faceHigh == 0, "another box: its own place")
+	again.frameSet("player", "faceHigh", 3)
+	again.frameSet("player", "shape", "joined")
+	expect(mine.faceHigh == 5 and his.faceHigh == 5, "each theme keeps its own")
+	again.frameSet("all", "shape", "blade")
+	expect(mine.faceHigh == 3 and his.faceHigh == 3 and focus.faceHigh == 0 and focus.shape == "blade", "also when all frames get one")
+	logOut()
+	frames, timers, PWuiForeverMinimapButton = {}, {}, nil
+	again = load()
+	expect(#errors == 0 and again.db.frames.player.faceHigh == 3, "and it is there at the next login")
+end
 
 -- Keep this one last: it logs in again from nothing. A new install speaks the game client's language, never Turkish on
 -- an English client.

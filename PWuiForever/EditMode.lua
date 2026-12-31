@@ -117,6 +117,8 @@ local function redraw()
 	end
 end
 
+EditMode.redraw = redraw
+
 -- Ours hangs under the game's window and may end below the screen: both go up by that much.
 local function onScreen()
 	local inner, top = lem.internal, EditModeSystemSettingsDialog
@@ -211,14 +213,37 @@ local function buttons(key)
 	} }
 end
 
--- A box of ours has a place in each layout of Edit Mode, in db[name]: a copied layout gets it too, a renamed one keeps it,
--- and it goes with a deleted one. changed: what to do then.
+-- A layout was made: its name, and the name of the one it was made from, which is the one in use where the library tells none
+-- (the game's "New Layout"). What it tells is not enough. It takes the last of the list for the new one, but the game puts an
+-- account's layout before the character's own; and it has English names for the game's own layouts, which the game names in
+-- the client's language. While its callbacks run it still has the list from before.
+local function made(layout, source)
+	local before, new, count = {}, nil, 0
+	for _, l in ipairs(lem.layoutCache or {}) do before[l.layoutName] = true end
+	for _, l in ipairs(C_EditMode.GetLayouts().layouts) do
+		if not before[l.layoutName] then new, count = l.layoutName, count + 1 end
+	end
+	if not source then
+		source = lem:GetActiveLayoutName()
+	elseif not before[source] then -- (one of the player's own can have such a name too)
+		source = source == LAYOUT_STYLE_MODERN and "Modern" or source == LAYOUT_STYLE_CLASSIC and "Classic"
+			or source == LAYOUT_STYLE_GAMEPAD and "Gamepad" or source
+	end
+	return count == 1 and new or layout, source
+end
+
+-- A box of ours has a place in each layout of Edit Mode, in db[name]: a new layout gets that of the one it was made from, a
+-- renamed one keeps it, and it goes with a deleted one. changed: what to do then.
 function EditMode.kept(name, changed)
 	lem:RegisterCallback("create", function(layout, _, source)
 		local places = ns.db[name]
-		local from = source and places[source]
+		layout, source = made(layout, source)
+		local from = places[source]
 		if from and not places[layout] then places[layout] = { point = from.point, x = from.x, y = from.y } end
 		changed()
+		-- Put in before the one in use, the new one takes its number, and the library, which looks at the number only, does
+		-- not say that another one is in use now.
+		C_Timer.After(0, changed)
 	end)
 	lem:RegisterCallback("rename", function(old, new)
 		local places = ns.db[name]
@@ -365,17 +390,20 @@ local function castButton(key)
 end
 
 -- The cast bar of your target or your focus (CastBar.lua asks for it): an empty one of the game's, with the strip of the
--- spell's name.
+-- spell's name, or our own drawing of it. Gives the box: its look() is told what the bar looks like.
 function EditMode.castBox(key, bar, parent)
 	if not EditMode.ready then return end
 	local low, name = ns.CastBar.STRIP, label(ns.FRAME_NAMES[key]) .. ": " .. label({ "büyü barı", "cast bar" })
+	local stock, box = {}, nil -- the pieces of the game's look, and ours
 	local function draw(g)
+		box = ns.CastBar.draw(g, ns.CastBar.metal(key))
 		local function piece(layer, atlas, foot)
 			if not ns.Skin.atlas(atlas) then return end
 			local t = g:CreateTexture(nil, layer)
 			t:SetAtlas(atlas)
 			t:SetPoint("TOPLEFT")
 			t:SetPoint("BOTTOMRIGHT", 0, foot)
+			stock[#stock + 1] = t
 			return ns.Skin.dark(t, "hud")
 		end
 		piece("BACKGROUND", "ui-castingbar-textbox", 0)
@@ -383,12 +411,25 @@ function EditMode.castBox(key, bar, parent)
 		local text = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		text:SetPoint("BOTTOM", 0, 1)
 		text:SetText(name)
+		stock[#stock + 1] = text
 	end
 	local g = stand(key .. "cast", key == "target" and "PWuiForeverTargetCastBox" or "PWuiForeverFocusCastBox", name,
 		bar, parent, low, draw, settings(key, nil, nil, nil, nil, ofCastBar), castButton(key))
 	function g.at() return ns.db.frames[key].castX, ns.db.frames[key].castY end
 	function g.step() return bar:GetEffectiveScale() end
 	function g.nudge(dx, dy) ns.CastBar.nudge(key, dx, dy) end
+	-- own: the look of ours, or nil for the game's. foot: how far that reaches below the real one. art: what is behind the name.
+	function g.look(own, wide, high, foot, icon, art)
+		g.low = foot
+		box.bar:SetShown(own ~= nil)
+		for _, t in ipairs(stock) do t:SetShown(own == nil) end
+		if own then
+			box.lay(own, 0, 0, wide, high, icon, false)
+			box.sample(name, art)
+		end
+		if g:IsShown() then sync(key .. "cast") end
+	end
+	return g
 end
 
 -- The library draws all of its boxes in one go, and only then tells us that Edit Mode is open. An error at one, where the game

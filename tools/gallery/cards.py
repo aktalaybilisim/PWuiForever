@@ -7,7 +7,10 @@ import os
 import sys
 
 sys.dont_write_bytecode = True
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+import game_art
 
 from gallery import NOTE, ROOT, SRC, Film, card, mouse, part, path, red, render
 
@@ -129,9 +132,8 @@ if shot("h_dark"):
             px[x, y] = tuple(round(p + (q - p) * v * v) for p, q in zip(c, low[x]))
     im.paste(keep_right, (208, 0))
     keep(im, "box_shut", 2)
-    # bars: the numbers on the experience bar, the spell on the cast bar
+    # bars: the numbers on the experience bar
     keep(shot("xp").crop((250, 0, 700, 29)), "xp", 3)
-    keep(shot("full_cast").crop((602, 606, 862, 634)), "castbar", 4)
     # buttons: the same row in each frame, and the same row out of range
     for n, src, dx, dy in (("forever", "h_dark", 0, 0), ("classic", "b_classic", 145, 125), ("pirate", "b_pirate", 145, 125), ("bare", "h_nobtn", 0, 0)):
         keep(shot(src).crop((158 - dx, 324 - dy, 446 - dx, 375 - dy)), "row_" + n, 2)
@@ -205,6 +207,86 @@ if shot("ed_player"):
                     a = 1
                 op[x, y] = tuple(round(q + (p - q) * a) for p, q in zip((r, g, b), (9, 11, 14)))
     keep(out.crop((14, 276, 426, 700)), "edit_pwui", 1.5)
+
+# The cast bars, out of the game's own pieces, laid as CastBar.lua lays them: its look "box" in the dark theme.
+CASTS = {  # file: (words, icon, spell or its icon's, colour, picture of the school and the strip of it, how full, seconds, width, height, shield)
+    "cast_fire": ("Fireball", 133, (0.92, 0.36, 0.08), "talents-background-warlock-destruction", (0.42, 0.97, 0.02, 0.14), 0.68, "1.1", 208, 23, False),
+    "cast_frost": ("Frostbolt", 116, (0.22, 0.55, 0.92), None, None, 0.45, "1.6", 208, 23, False),
+    "cast_holy": ("Holy Light", 635, (0.88, 0.62, 0.16), "talents-background-paladin-holy", (0.42, 0.97, 0.10, 0.22), 0.55, "1.1", 208, 23, False),
+    "cast_shadow": ("Shadow Bolt", 686, (0.50, 0.25, 0.76), None, None, 0.74, "0.7", 208, 23, False),
+    "cast_stop": ("Healing Wave", 331, (0.98, 0.64, 0.10), None, None, 0.60, "0.8", 126, 17, False),
+    "cast_steady": ("Hearthstone", 8690, (0.62, 0.62, 0.66), None, None, 0.60, "4.0", 126, 17, True),
+}
+
+
+def cast(words, icon, colour, scene, strip, full, left, wide, high, shield):
+    k, edge, gap, inner = 8, 2, 2, high - 4
+    cell = inner + gap
+    out = Image.new("RGBA", (wide * k, high * k))
+    src = lambda n: Image.open(os.path.join(SRC, n + ".png")).convert("RGBA")
+
+    def tint(im, c, alpha=1.0, grey=False):
+        a = np.asarray(im).astype(float)
+        if grey:
+            a[..., :3] = a[..., :3].dot([0.3, 0.59, 0.11])[..., None]
+        a[..., :3] *= c
+        a[..., 3] *= alpha
+        return Image.fromarray(a.clip(0, 255).astype("uint8"), "RGBA")
+
+    def at(im, x, y, w, h, add=False):
+        size, to = (max(1, round(w * k)), max(1, round(h * k))), (round(x * k), round(y * k))
+        im = im.resize(size, Image.LANCZOS)
+        if not add:
+            return out.alpha_composite(im, to)
+        base = np.asarray(out.crop((to[0], to[1], to[0] + size[0], to[1] + size[1]))).astype(float)
+        a = np.asarray(im).astype(float)
+        base[..., :3] += a[..., :3] * a[..., 3:] / 255
+        out.paste(Image.fromarray(base.clip(0, 255).astype("uint8"), "RGBA"), to)
+
+    x, w = edge + cell, wide - 2 * edge - cell
+    on = w * full
+    at(tint(src("cast_ground"), 0.24, grey=True), x, edge, w, inner)
+    if scene:
+        im = src(scene)
+        im = im.crop((round(strip[0] * im.width), round(strip[2] * im.height), round(strip[1] * im.width), round(strip[3] * im.height)))
+        at(tint(im, 1, 0.8), x, edge, w, inner)
+    elif not shield:
+        at(tint(src("cast_fill"), colour, 0.34), x, edge, w, inner)
+    at(tint(src("cast_fill"), colour), x, edge, on, inner)
+    if scene:
+        at(tint(im.crop((0, 0, round(im.width * full), im.height)), 1, 0.7), x, edge, on, inner, True)
+    dark = np.zeros((4, 256, 4))
+    dark[..., 3] = 255 * 0.42 * (1 - np.arange(256) / 255.0)
+    at(Image.fromarray(dark.astype("uint8"), "RGBA"), x, edge, on, inner)
+    at(src("cast_over"), x, edge, w, inner * 0.22)
+    at(src("cast_under"), x, edge + inner * 0.78, w, inner * 0.22)
+    at(tint(src("cast_light"), [0.45 + c * 0.55 for c in colour], grey=True), x + on - inner * 0.2, edge, inner * 0.4, inner, True)
+    at(src(icon), edge, edge, inner, inner)
+    metal = tint(src("cast_metal"), 0.3, grey=True)
+    cut, aw, ah = 5, metal.width, metal.height
+    for x0, x1, px, pw in ((0, cut, 0, cut), (cut, aw - cut, cut, wide - 2 * cut), (aw - cut, aw, wide - cut, cut)):
+        for y0, y1, py, ph in ((0, cut, 0, cut), (cut, ah - cut, cut, high - 2 * cut), (ah - cut, ah, high - cut, cut)):
+            if px != cut or py != cut:
+                at(metal.crop((x0, y0, x1, y1)), px, py, pw, ph)
+    at(metal.crop((0, 6, 3, 10)), edge + inner - 0.25, edge, 2.5, inner)
+    if shield:
+        sw, sh = inner * 0.62, inner * 0.74
+        at(src("cast_shield"), x - gap - inner * 0.12 - sw / 2, edge + inner * 0.78 - sh / 2, sw, sh)
+    size = 12 if inner > 16 else 8.5
+    for text, side, tx in ((words, "lm", x + 5), (left, "rm", x + w - 5)):
+        font = ImageFont.truetype(os.path.join(SRC, "_name.ttf"), size * k)
+        for d, c in ((k * size / 14, (0, 0, 0, 255)), (0, (255, 255, 255, 255))):
+            ImageDraw.Draw(out).text((tx * k + d, high * k / 2 + d), text, c, font, side)
+    return out
+
+
+game_art.save({n + "_icon": v[1] for n, v in CASTS.items()}, {}, dict(cast_ground="ui-castingbar-background", cast_fill="widgetstatusbar-fill-white",
+    cast_metal="ui-castingbar-frame", cast_shield="ui-castingbar-shield", cast_light="ui-castingbar-pip", cast_over="_gm_behaviormessage_top_innershadow",
+    cast_under="_gm_behaviormessage_bottom_innershadow", **{v[3]: v[3] for v in CASTS.values() if v[3]}))
+xp = Image.open(os.path.join(SRC, "xp.png"))
+keep(xp.crop((0, 12, xp.width - 36, xp.height - 16)), "xp_bar")  # (without the sky round it)
+for n, v in CASTS.items():
+    keep(cast(v[0], n + "_icon", *v[2:]), n)
 
 # ---- cards ---------------------------------------------------------------------------------------------------------
 CSS = """<style>
@@ -293,9 +375,12 @@ def mana(t):
 
 C["06_mana"] = Film(mana, 6, poster=3.4, fps=10, colours=160)
 
-C["07_bars"] = page("Bars that<br>say more", "The spell's icon and the seconds left, on every cast bar.", "Experience without the ticks, its numbers always shown.",
-    art=img("castbar", 440, 122, 640, 69, "soft") + cap("Your cast bar, your target's and your focus's", 440, 206, 640)
-    + img("xp", 440, 326, 640, 41, "") + cap("Experience and reputation", 440, 386, 640))
+C["07_bars"] = page("Bars that<br>say more", "The icon, the name and the seconds left, in one box.", "Experience without the ticks, its numbers always shown.",
+    art="".join(img("cast_" + n, 440 + 328 * (i % 2), 84 + 48 * (i // 2), 312, 34.5) for i, n in enumerate(("fire", "frost", "holy", "shadow")))
+    + cap("Yours, in the colour of the spell's school, with or without a picture", 440, 184, 640)
+    + img("cast_stop", 440, 262, 312, 42.1) + img("cast_steady", 768, 262, 312, 42.1)
+    + cap("Your target's: you can stop it", 440, 316, 312) + cap("You cannot", 768, 316, 312)
+    + img("xp_bar", 440, 404, 640, 28) + cap("Experience and reputation", 440, 446, 640), note=NOTE)
 
 MAPS = [("ring", "Metal ring"), ("stud", "Studded"), ("classic", "Classic"), ("pirate", "Pirate")]
 x = img("map_round", 440, 130, 284, 283, "soft") + cap("Round", 440, 424, 284, "#f0c479", 28)

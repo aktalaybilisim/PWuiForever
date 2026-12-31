@@ -16,7 +16,9 @@ local ADDON, ns = ...
 -- the level: with frames of one level the game draws layer by layer. A target's mana bar is a level higher there, and is
 -- brought down to the others out of a fight.
 --
--- A dragon is made for the game's round ring: a frame that has one is "joined", whatever shape was picked.
+-- A dragon is made for the game's round ring: a frame that has one is "joined", whatever shape was picked. The themes with a box of
+-- their own for the bars (ns.BOXED, HealthBar.lua) are round, and stay under a dragon: a target's bars cannot change in a fight.
+-- There the portrait goes with the box the bars really have.
 local Skin = ns.Skin
 local path = Skin.path
 
@@ -32,9 +34,9 @@ local Portrait = {}
 -- bar: where what is seen of the bars begins there; top, foot, x1, x2: the edges of the box round them; x, y: the middle of
 -- the ring; art, wide, high: the picture. The box is the picture from a to b, and its end from `out` on once more at `near`.
 local SIDES = {
-	player = { dir = -1, bar = 89, top = 25.5, foot = 73.5, x1 = 85, x2 = 212, x = 53.6, y = 50, a = 93, b = 215, out = 204, near = 82,
+	player = { dir = -1, bar = 89, top = 25.5, foot = 73.5, x1 = 86.5, x2 = 212, x = 53.6, y = 50, a = 94.5, b = 215, out = 204, near = 83.5,
 		art = "UI-HUD-UnitFrame-Player-PortraitOn", wide = 198, high = 71 },
-	target = { dir = 1, bar = 143.5, top = 23.5, foot = 71.5, x1 = 21, x2 = 147.5, x = 178.6, y = 49.6, a = 19, b = 138.5, out = 19, near = 138.5,
+	target = { dir = 1, bar = 143.5, top = 23.5, foot = 71.5, x1 = 21, x2 = 147, x = 178.6, y = 49.6, a = 19, b = 138, out = 19, near = 138,
 		art = "UI-HUD-UnitFrame-Target-PortraitOn", wide = 194, high = 68 },
 }
 SIDES.focus = SIDES.target
@@ -58,17 +60,39 @@ local SHAPES = {
 		art = "spellbook-item-iconframe", wide = 138, high = 131, x = 79, y = 61, of = 52 },
 }
 
+-- Those of the boxed themes: a thin ring of Forever's, the face darker towards it (shade). bar: where the bars begin as far as the
+-- portrait goes, on your side. dark: its colour while no theme colours it: as dark as the line round the bars.
+for name, own in pairs({ shadow = { dark = { 0.22, 0.21, 0.20 } }, cut = {}, blade = {}, step = { r = 32.5, bar = 75.6 } }) do
+	SHAPES[name] = { boxed = true, shade = true, r = own.r or 32, face = 0.94, bar = own.bar or 76.8, dark = own.dark, fight = { 0.12, 0.95 },
+		art = "character-create-icon-circle-frame", wide = 64, high = 64, x = 32, y = 31.5, of = 30.5 }
+end
+local SHADE = "portrait-frame-color" -- black, solid at the edge and nothing in the middle
+
 -- The shape to draw for the one that was picked: nil for the game's own, the round one under a dragon and where the game has
 -- no such art.
 function Portrait.shape(name, dragon)
 	local shape = SHAPES[name]
 	if not shape then return nil end
+	if shape.boxed then return ns.HealthBar.look(name) and Skin.atlas(shape.art) and name or "joined" end
 	return (dragon or shape.art and not Skin.atlas(shape.art)) and "joined" or name
+end
+
+-- The box of a theme that has one of its own, on the side of `key`: what SIDES says of the game's.
+local boxes = {}
+local function sideOf(key, name)
+	if not SHAPES[name].boxed then return SIDES[key] end
+	local id = (key == "player" and "" or "-") .. name
+	if not boxes[id] then
+		local side = ns.HealthBar.side(name, key ~= "player")
+		side.bar = key == "player" and SHAPES[name].bar or 232 - SHAPES[name].bar
+		boxes[id] = setmetatable(side, { __index = SIDES[key] })
+	end
+	return boxes[id]
 end
 
 -- Where a portrait stands and how big it is. down: how much lower than the game's the foot of the box is.
 function Portrait.measure(key, name, size, high, down)
-	local side, shape = SIDES[key], SHAPES[name]
+	local side, shape = sideOf(key, name), SHAPES[name]
 	local half = (side.foot - side.top + down) / 2
 	local r, up = (shape.flush and half or shape.r) * size, high + (shape.up or 0)
 	local reach = r - (shape.inside or 0)
@@ -76,26 +100,29 @@ function Portrait.measure(key, name, size, high, down)
 		local corner = half + math.abs(up)
 		reach = math.sqrt(math.max(r * r - corner * corner, (0.55 * r) ^ 2))
 	end
-	return { side = side, shape = shape, r = r, down = down, x = side.bar + side.dir * reach, y = side.top + half - up }
+	local m = { side = side, shape = shape, r = r, down = down, x = side.bar + side.dir * reach, y = side.top + half - up, bar = SIDES[key].bar }
+	-- (how far the bars of such a box reach under the ring goes by the ring)
+	if shape.boxed then m.side = setmetatable(ns.HealthBar.side(name, key ~= "player", m), { __index = side }) end
+	return m
 end
 
--- How far the portrait reaches into the bars at the height y.
-local function into(m, y)
+-- How far the portrait reaches into the bars at the height y. from: where they begin there, if not where the game's do.
+local function into(m, y, from)
 	local wide, off = m.r, math.abs(y - m.y)
 	if m.shape.square then
 		if off > m.r then return 0 end
 	else
 		wide = math.sqrt(math.max(0, m.r * m.r - off * off))
 	end
-	return math.max(0, wide - (m.x - m.side.bar) * m.side.dir)
+	return math.max(0, wide - (m.x - (from or m.bar)) * m.side.dir)
 end
 Portrait.reach = into
 
--- How far the portrait and the box of the bars go together, on your side of them: the left edge, the top and the foot.
+-- How far the portrait and the box of the bars go together, on your side of them: the left edge, the top, the foot, the right edge.
 local ROUND = { 1, 1, 1 }
 function Portrait.ends(m)
 	local side, over, r = m.side, m.shape.over or ROUND, m.r
-	return math.min(side.x1, m.x - over[1] * r), math.min(side.top, m.y - over[2] * r), math.max(side.foot + m.down, m.y + over[3] * r)
+	return math.min(side.x1, m.x - over[1] * r), math.min(side.top, m.y - over[2] * r), math.max(side.foot + m.down, m.y + over[3] * r), side.x2
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -131,8 +158,13 @@ function Portrait.new(back, front, layer, level, at)
 	local box, closed = piece(back, layer, level), piece(back, layer, level)
 	o.face = piece(front, "ARTWORK", 4)
 	local own, frame, gem = piece(front, "ARTWORK", 5), piece(front, "ARTWORK", 5), piece(front, "ARTWORK", 6)
-	local circle, ownCircle, gemCircle, cut = round(), round(own), round(gem), false
-	o.metal = { box, closed, own, frame } -- (the face and the gem have colours of their own)
+	local shade = piece(front, "ARTWORK", 5) -- (its frame lies in the place of the gem then, over it)
+	if Skin.atlas(SHADE) then shade:SetAtlas(SHADE) end
+	shade:SetVertexColor(0, 0, 0)
+	shade:SetAlpha(0.85)
+	local thin = piece(front, "ARTWORK", 6)
+	local circle, ownCircle, gemCircle, cut = round(shade), round(own), round(gem), false
+	o.metal = { box, closed, own, frame, thin } -- (the face and the gem have colours of their own)
 
 	-- art: the picture of the frame its box is made of now; ring: the one with its ring.
 	function o.lay(m, art, ring)
@@ -145,10 +177,12 @@ function Portrait.new(back, front, layer, level, at)
 			Skin.slice(t, from, (x1 - left) / w, (x2 - left) / w, (y1 - top) / h, (y2 - top) / h)
 			return y1, y2 - y1
 		end
-		local top, high = slice(box, art, side.a, side.b)
-		put(box, side.a, top, side.b - side.a, high)
-		slice(closed, art, side.out + STRIP, side.out)
-		put(closed, side.near, top, STRIP, high)
+		if not shape.boxed then
+			local top, high = slice(box, art, side.a, side.b)
+			put(box, side.a, top, side.b - side.a, high)
+			slice(closed, art, side.out + STRIP, side.out)
+			put(closed, side.near, top, STRIP, high)
+		end
 
 		local f = shape.face * m.r
 		put(o.face, m.x - f, m.y - f, 2 * f, 2 * f)
@@ -158,7 +192,7 @@ function Portrait.new(back, front, layer, level, at)
 			if cut then o.face:AddMaskTexture(circle) else o.face:RemoveMaskTexture(circle) end
 		end
 		if shape.art then
-			local turned = shape.turn and side.dir > 0
+			local turned, frame = shape.turn and side.dir > 0, shape.boxed and thin or frame
 			Skin.slice(frame, shape.art, turned and 1 or 0, turned and 0 or 1, 0, 1)
 			Skin.light(frame, shape.light)
 			put(frame, m.x - (turned and shape.wide - shape.x or shape.x) * c, m.y - shape.y * c, shape.wide * c, shape.high * c)
@@ -176,9 +210,18 @@ function Portrait.new(back, front, layer, level, at)
 			end
 		end
 		for _, t in ipairs(list) do t:Show() end
+		box:SetShown(not shape.boxed)
+		closed:SetShown(not shape.boxed)
 		own:SetShown(not shape.art)
-		frame:SetShown(shape.art ~= nil)
+		frame:SetShown(shape.art ~= nil and not shape.boxed)
+		thin:SetShown(shape.boxed == true)
+		shade:SetShown(shape.shade == true and Skin.atlas(SHADE) and true or false)
 		gem:SetShown(g ~= nil)
+		if shape.shade then put(shade, m.x - f, m.y - f, 2 * f, 2 * f) end
+		if thin.dark ~= shape.dark then
+			thin.dark = shape.dark
+			if o.forge then o.forge() end
+		end
 	end
 	function o.hide()
 		for _, t in ipairs(list) do t:Hide() end
@@ -219,6 +262,75 @@ local function move(region, to, x, y, w)
 	if w then region:SetSize(w, w) end
 end
 
+-- Questie puts a picture on the frame of a target that one of your quests asks for: a bag, a sword. It is bare, and its place
+-- is reckoned for the game's own portrait: on ours it lies on the head. Here it is a badge like the level's, at the other corner.
+-- One the player gave a place of their own in Questie stays there.
+local quests = {} -- Questie's frame -> { disc = our ring under its picture, wide, high = as big as Questie made it, k = its size next to the usual }
+local QUESTIE_X, QUESTIE_Y, QUESTIE_WIDE = -30, 25, 27.2 -- where Questie puts it, and how wide
+local DISC, BADGE, PICTURE = "UI-HUD-UnitFrame-SmallCircle", 0.85, 18
+
+local function badge(f, b, m)
+	local q = quests[f]
+	if not m then
+		if q and q.on then
+			q.on = false
+			q.disc:Hide()
+			q.laying = true
+			f:SetSize(q.wide, q.high)
+			f:ClearAllPoints()
+			f:SetPoint("RIGHT", QUESTIE_X, QUESTIE_Y)
+			q.laying = false
+		end
+		return
+	end
+	if not (q and q.on) then
+		local point, _, _, x, y = f:GetPoint(1)
+		if point ~= "RIGHT" or math.abs((x or 0) - QUESTIE_X) > 0.5 or math.abs((y or 0) - QUESTIE_Y) > 0.5 then return end
+		if not q then
+			q = { disc = f:CreateTexture(nil, "BACKGROUND") }
+			q.disc:SetAtlas(DISC, true)
+			q.disc:SetPoint("CENTER")
+			ns.UnitFrames.plate(q.disc, b.key)
+			quests[f] = q
+			hooksecurefunc(f, "SetPoint", function() -- its place or size is changed in Questie
+				if q.laying or not q.on then return end
+				q.on = false
+				q.disc:Hide()
+				Portrait.quests()
+			end)
+		end
+		q.wide, q.high = f:GetSize()
+		q.on = true
+	end
+	local k = q.wide / QUESTIE_WIDE
+	local wide = b.disc and b.disc:GetWidth() or 0
+	wide = (type(wide) == "number" and not ns.secret(wide) and wide > 0 and wide or 34) * BADGE * k
+	local off = math.max(0.966 * m.r, 24)
+	local dx, dy = 0.664 * off, 0.747 * off
+	if m.shape.square then dx = math.max(m.r - 5, 17); dy = dx end
+	q.laying = true
+	f:SetSize(PICTURE * k, PICTURE * k)
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", b.main, "TOPLEFT", m.x + b.side.dir * dx, -(m.y - dy))
+	q.laying = false
+	q.disc:SetSize(wide, wide)
+	q.disc:Show()
+end
+
+-- It is made with the first such target, and has no name: a frame on the target's with a picture and nothing else we know.
+function Portrait.quests()
+	local b = frames.target
+	if not b or not ns.db or type(Questie) ~= "table" or not Skin.atlas(DISC) then return end
+	for _, f in ipairs({ b.frame:GetChildren() }) do
+		if quests[f] then
+			badge(f, b, b.now)
+		elseif b.now and not (f.IsForbidden and f:IsForbidden()) and not f:GetName() and type(rawget(f, "Icon")) == "table"
+			and f:GetFrameStrata() == "MEDIUM" and f:GetNumPoints() == 1 then
+			badge(f, b, b.now)
+		end
+	end
+end
+
 -- What of the frame is round its portrait: the level, the PvP icon and the rest go where the portrait is.
 local function around(b, m)
 	local side, main = b.side, b.main
@@ -251,8 +363,35 @@ local NAME = { player = 116, target = 117, focus = 117 }
 
 local function title(key)
 	local b = frames[key]
+	if not b.name then return end
+	local y, left, right = ns.HealthBar.line(key)
+	if y and b.now then -- in a box of ours: in the middle of what is free of its line
+		if not b.stood then
+			b.stood = { b.name:GetPoint(1) }
+			for i = 1, 5 do
+				if ns.secret(b.stood[i]) then b.stood[i] = nil end
+			end
+		end
+		b.narrow = true
+		b.name:SetWidth(right - left)
+		b.name:ClearAllPoints()
+		b.name:SetPoint("CENTER", b.main, "TOPLEFT", (left + right) / 2, -y)
+		return
+	elseif b.stood then
+		if key ~= "player" then
+			local colour = path(b.main, "ReputationColor")
+			if b.stood[5] then
+				b.name:ClearAllPoints()
+				b.name:SetPoint(unpack(b.stood, 1, 5))
+			elseif colour then -- the game did not tell where it was: where its own frame puts it
+				b.name:ClearAllPoints()
+				b.name:SetPoint("TOPLEFT", colour, "TOPRIGHT", -126, -4)
+			end
+		end
+		b.stood = nil
+	end
 	local room = b.now and into(b.now, 36) or 0
-	if not b.name or room == 0 and not b.narrow then return end
+	if room == 0 and not b.narrow then return end
 	b.narrow = room > 0
 	b.name:SetWidth(NAME[key] - room)
 	if key == "player" then b.name:SetPoint("CENTER", b.main, "TOPLEFT", 149 + room / 2, -37) end
@@ -301,7 +440,7 @@ local function elite(b, m)
 		return
 	end
 	if not b.dragon then
-		b.dragon = b.main:CreateTexture(nil, "ARTWORK", nil, 6)
+		b.dragon = b.main:CreateTexture(nil, "ARTWORK", nil, 7)
 		Skin.dark(b.dragon, "elite", false, true)
 	end
 	b.dragon:SetAtlas(art)
@@ -326,7 +465,14 @@ local function lay(key)
 	if not b or not ns.db then return end
 	local cfg = ns.db.frames[key]
 	local dragon = dragonOn(b)
-	local name = not (key == "player" and PlayerFrame.state == "vehicle") and Portrait.shape(cfg.shape, dragon) or nil
+	-- the bars have a box of ours: that theme's, also one that was picked in this fight and waits for its end
+	local name = ns.HealthBar.drawn(key)
+	if name then
+		name = Portrait.shape(name)
+	elseif not (key == "player" and PlayerFrame.state == "vehicle") then
+		name = Portrait.shape(cfg.shape, dragon)
+		if name and SHAPES[name].boxed then name = "joined" end
+	end
 	-- the picture the game has there now: a rare one's has a silver ring, that of a druid in a form a third bar
 	local art = b.picture:GetAtlas()
 	if type(art) ~= "string" or ns.secret(art) or not Skin.atlas(art) then art = b.side.art end
@@ -347,9 +493,8 @@ local function lay(key)
 	if m then
 		if not b.pieces then
 			b.pieces = Portrait.new(b.art, b.main, "BACKGROUND", 2)
-			for _, t in ipairs(b.pieces.metal) do
-				if key == "player" then ns.UnitFrames.plate(t) else Skin.dark(t, "unit") end
-			end
+			for _, t in ipairs(b.pieces.metal) do ns.UnitFrames.plate(t, key) end
+			b.pieces.forge = function() ns.UnitFrames.forge(key) end
 			b.pieces.face:SetVertexColor(b.theirs:GetVertexColor())
 			b.pieces.face:SetAlpha(b.theirs:GetAlpha())
 		end
@@ -363,19 +508,26 @@ local function lay(key)
 		b.pieces.hide()
 	end
 	around(b, m)
+	if key == "target" then Portrait.quests() end
 	title(key)
 	elite(b, m)
 	if key == "player" then ns.UnitFrames.decorate() end
 	ns.UnitFrames.fit(key, m)
+	ns.HealthBar.closed(key, m ~= nil)
 	ns.HealthBar.texts(key)
 	ns.CastBar.stand(key)
 	if b.combo then b.combo:SetScale(m and math.max(0.8, m.r / RING * (m.shape.square and 1.3 or 1)) or 1) end
 end
 
+-- The bars of `key` have another box now, or the game's again (HealthBar.lua).
+function Portrait.again(key)
+	if frames[key] then lay(key) end
+end
+
 -- For the other modules, through UnitFrames.face: how far the portrait of `key` reaches into the bars at a height of its frame,
-function Portrait.into(key, y)
+function Portrait.into(key, y, from)
 	local b = frames[key]
-	return b and b.now and into(b.now, y) or 0
+	return b and b.now and into(b.now, y, from) or 0
 end
 
 -- is this piece of the game's in the way of the shape (the level's disc where the art has one, the corner of the game's
@@ -440,6 +592,10 @@ function Portrait.setup()
 				if b.frame == frame and ns.db then face(key) end
 			end
 		end)
+	end
+	-- (Questie hears of a target in its own time, and of a quest that is done: after it)
+	for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "QUEST_LOG_UPDATE" }) do
+		ns.on(event, function() C_Timer.After(0, Portrait.quests) end)
 	end
 	-- (the game's own options "class icon as the portrait" come by another way: UnitFrames.lua)
 	ns.on("CVAR_UPDATE", function(name)

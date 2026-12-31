@@ -65,8 +65,10 @@ away. One button in the settings puts them all back.
 
 ![Your portrait, your shape: joined, square, medallion, jewel and vine, and the square one at 150%](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/16_portrait.jpg)
 
-- **The portrait and the bars in one piece,** in five themes: joined, square, medallion, jewel and vine. Or the game's own
-  frame as it is.
+- **The portrait and the bars in one piece,** in nine themes, or the game's own frame as it is.
+- **Four give the whole frame a new shape:** *Shadow*, soft and without a metal edge; *Cut corners*, one box with a thin line;
+  *Step*, the mana in a narrower box under the health; *Blade*, bars that end in a slant.
+- **Five change the portrait** and leave the bars in the game's box: joined, square, medallion, jewel and vine.
 - **A size of its own, 50% to 200%,** and up or down as you like. The bars stay as they are.
 - **For you, your target, your focus and your party.** Your target's portrait grows with yours, unless you set the two apart.
 - **An elite or rare target keeps its dragon,** and with it a round portrait.
@@ -85,11 +87,16 @@ with it, or both take the colour of your theme. Do you prefer your class icon to
 Make the bar of mana, rage or energy up to twice as tall. It grows downwards, so your health bar stays where it is. Between
 the two you can have nothing, a thin line or a border.
 
+When you lose health, the lost part stays pale for a moment and then runs out, and a light flares up at the end of the bar.
+Do you like it dark? Each frame can be all black.
+
 ## Bars that say more
 
-![Bars that say more: the spell's icon and the seconds left, and experience without ticks](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/07_bars.jpg)
+![Bars that say more: cast bars with the icon, the name and the seconds left in one box, and experience without ticks](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/07_bars.jpg)
 
-- **Cast bars** show the icon of the spell and the seconds left: yours, your target's and your focus's.
+- **Cast bars** are one box with the icon of the spell, its name and the seconds left: yours, your target's and your focus's.
+  Your own has the colour of the spell's school: fire, frost, holy, shadow, nature or arcane, with a picture of it if you like.
+  The colour of a target's shows at a glance what can be interrupted.
 - **Your target's cast bar** is right under its mana bar and in front of everything, so you see in time what to interrupt. You
   can drag it anywhere in Edit Mode.
 - **Experience and reputation** are one smooth bar without ticks. The numbers and the percentage are always there, and the
@@ -99,7 +106,7 @@ the two you can have nothing, a thin line or a border.
 
 ![Your party in the shape of your own frame: class colours, leader, role, and faded when out of range](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/15_party.jpg)
 
-- **Big frames for your party,** like your own: a portrait in any of the five themes, a tall health bar with the name in it, incoming heals, leader,
+- **Big frames for your party,** like your own: in any of the nine themes, the name in a tall health bar, incoming heals, leader,
   role and raid mark.
 - **Up to four debuffs** beside each member, with the coloured edge that says what kind they are.
 - **Out of range they fade.** Dead, ghost and offline are written on the bar.
@@ -130,7 +137,7 @@ the two you can have nothing, a thin line or a border.
 ![Round or square: the minimap in the shape and the frame you like](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/08_minimap.jpg)
 
 Round as you know it, or square, so you see the corners too. The square one can have a metal, studded, thin, classic or
-pirate frame, or none.
+pirate frame, or none. Want more map? The large square one has the zone's name, the clock and the calendar inside.
 
 ## No more icon clutter
 
@@ -261,8 +268,10 @@ Ayarlardaki tek bir düğme hepsini geri koyar.
 
 ### Portreniz istediğiniz biçimde
 
-- **Portre ve barlar tek parça,** beş temada: bütünleşik, kare, madalyon, mücevher ve sarmaşık. Ya da olduğu gibi oyunun
-  kendi çerçevesi.
+- **Portre ve barlar tek parça,** dokuz temada; ya da olduğu gibi oyunun kendi çerçevesi.
+- **Dördü çerçevenin tamamına yeni bir biçim verir:** *Gölge*, yumuşak ve metal kenarsız; *Kesik köşe*, ince çizgili tek
+  kutu; *Basamak*, mana canın altında daha dar bir kutuda; *Kılıç*, barların ucu eğik.
+- **Beşi portreyi değiştirir,** barlar oyunun kutusunda kalır: bütünleşik, kare, madalyon, mücevher ve sarmaşık.
 - **Kendi boyutu var, %50 ile %200 arası;** yukarı ya da aşağı da alınır. Barlar olduğu gibi kalır.
 - **Siz, hedefiniz, odağınız ve grubunuz için.** Hedefinizin portresi, ikisini ayırmadıkça sizinkiyle birlikte büyür.
 - **Elit ya da nadir hedef ejderhasını korur,** onunla birlikte portresi de yuvarlak olur.
@@ -277,9 +286,14 @@ uyar, ya da ikisi birden temanızın rengini alır. Yüzünüz yerine sınıf si
 Mana, öfke ya da enerji barını iki katına kadar yükseltin. Aşağı doğru büyür, can barınız yerinden oynamaz. İkisinin
 arasında hiçbir şey, ince bir çizgi ya da kenarlık olabilir.
 
+Can kaybedince kaybolan kısım bir an açık renkte kalır, sonra akıp gider; barın ucunda da bir ışık parlar. Koyu mu
+seversiniz? Her çerçeve bütünüyle siyah olabilir.
+
 ### Daha çok şey söyleyen barlar
 
-- **Büyü barları** yapılan büyünün simgesini ve kalan saniyeyi gösterir: sizinki, hedefinizinki ve odağınızınki.
+- **Büyü barları** büyünün simgesi, adı ve kalan saniyesiyle tek bir kutudur: sizinki, hedefinizinki ve odağınızınki.
+  Sizinki büyünün türünün rengindedir: ateş, buz, kutsal, gölge, doğa ya da arkan. İsterseniz arkasına resmi de gelir. Hedefinizin
+  büyüsünde neyin kesilebileceği renginden belli olur.
 - **Hedefinizin büyü barı** mana barının hemen altında ve her şeyin önündedir; neyi kesmeniz gerektiğini zamanında görürsünüz.
   Düzenleme Modu'nda istediğiniz yere sürüklenir.
 - **Deneyim ve itibar** çentiksiz, düz bir bardır. Sayılar ve yüzde hep görünür; koyu kısım dinlenme deneyiminizin nereye
@@ -287,7 +301,7 @@ arasında hiçbir şey, ince bir çizgi ya da kenarlık olabilir.
 
 ### Grubunuz da aynı biçimde
 
-- **Grubunuz için büyük çerçeveler,** kendi çerçeveniz gibi: beş temadan birinde portre, içinde isim olan yüksek can barı, gelen iyileştirme,
+- **Grubunuz için büyük çerçeveler,** kendi çerçeveniz gibi: dokuz temadan birinde, içinde isim olan yüksek can barı, gelen iyileştirme,
   lider, rol ve baskın işareti.
 - **Her üyenin yanında en çok dört debuff,** türünü söyleyen renkli kenarıyla.
 - **Menzil dışında soluklaşırlar.** Ölü, hayalet ve çevrimdışı barın üstünde yazar.
@@ -312,7 +326,7 @@ arasında hiçbir şey, ince bir çizgi ya da kenarlık olabilir.
 ### Yuvarlak ya da kare minimap
 
 Bildiğiniz gibi yuvarlak, ya da köşeleri de görmeniz için kare. Kare olanın metal, perçinli, ince, klasik ya da korsan
-çerçevesi olabilir, ya da hiç olmaz.
+çerçevesi olabilir, ya da hiç olmaz. Harita daha büyük mü olsun? Büyük karede bölge adı, saat ve takvim haritanın içindedir.
 
 ### Simge kalabalığı bitti
 

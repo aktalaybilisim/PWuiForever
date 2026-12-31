@@ -1,10 +1,75 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
 
+- **Four frame themes of PWui's own,** for you, your target, your focus and your party: *Shadow*, no metal edge, only a soft
+  shadow round the bars and a thin dark ring; *Cut corners*, one box with a thin line; *Step*, the health in a box of its own and
+  the mana in a narrower one under it; *Blade*, bars that end in a slant. The bars fill their box, the name is in the health bar,
+  the portrait has a thin ring and goes dark towards it. Your target's frame is the mirror image of yours. They stand with the
+  others in *Frame and portrait theme*, all of the game's own art; what you have picked stays as it is. The bars reach under the
+  ring whatever the size and the height of the portrait are, and the numbers of both bars begin in one line beside it.
+- **A full health bar is full to its end:** with the name in the health bar a stretch at its end stayed dark at 100%, on your
+  frame and your target's. The game gave the bar the width of its own box again and again; now that box is as wide as the bar.
+- **Questie's picture on a target your quests ask for** (a bag, a sword) is a small badge in the metal of the frame, at the upper
+  corner of the portrait, and no longer lies on the head. If you gave it a place of its own in Questie, it stays there.
+- **Each theme keeps its own height of the portrait** (*Portrait up / down*). A height set for one theme came along into the
+  next, where the portrait then hung beside its bars.
+- **Party members out of range fade as one picture:** the lines behind the bars and the portrait's edge no longer show through,
+  and they stay a little easier to see. A frame with less *Opacity* than 100% is drawn the same way.
+- **The party's background no longer cuts off the corner of the frame** where it is rounded beside the metal edge.
+- **Settings for *All frames*:** what depends on another setting could never be changed there; now it can as soon as one of the
+  frames has a use for it.
+- **Cast bars drawn anew,** yours, your target's and your focus's: one box in the metal of the unit frames, with the icon of the
+  spell in it, the name and the seconds left. No empty strip under it and no icon or big number beside it any more. Blue is
+  something that is made, grey with a small shield what cannot be interrupted, red what was. Your target's reaches from one edge
+  of its frame to the other and lies metal on metal. A black frame, or a gold or silver one, has a cast bar in the same metal.
+- **The colour of the spell's school:** what you cast is orange for fire, blue for frost, gold for holy, purple for shadow, green
+  for nature and violet for arcane, and the empty part of the bar has the same colour, dim. The game hides from addons what a
+  target casts: its bar is gold, or green while it is channelled. *Cast bar background* offers two more, for each bar on its own:
+  *Picture*, with the game's own painting of the school behind the name (or the icon of what a target casts), and *One colour*,
+  without the schools.
+- **A theme for each cast bar** (*Cast bar theme* under *Cast bar*, and in Edit Mode): *Metal box*, *Plain*, without the metal,
+  and *Game's own*, the bar as it was, with the size of the icon beside it.
+- **Softer bars of health and mana:** they fill the whole box of the frame, up to the metal on every side, and go dark along it
+  in the game's own soft shadow. The ends of the old edges that could still be seen at both sides are gone, and the name in the
+  bar has the game's soft letters instead of a thick black edge (it keeps the edge on a very bright bar, such as a priest's).
+- **Your target's and your focus's bars fill from the portrait outwards,** health and mana, as the mirror image of yours: what is
+  lost goes at the left end. The light, the trail, heals on their way and shields go with it. *Bars fill from the portrait
+  outwards* on the page of each of the two turns it off; then they fill from left to right, as in the game.
+- **A light and a trail when health changes:** what was lost stays pale for a moment and then runs out, and the light at the end
+  of the bar flares up with every loss and every heal. For you, your target, your focus and your party, each with a box of its own
+  (*Light and trail when health changes*, on by default).
+- **A black frame,** whatever the theme: *Black frame* under *Look*, for each frame on its own. Off by default.
+- **A large square minimap,** a third shape on the Minimap page: it takes in the header, so the zone's name, the clock, the
+  magnifier and the calendar are inside the map, at its upper edge. The sun is on its lower left corner, a letter comes under
+  the magnifier, and + and - are always there. Its size goes with the minimap's in Edit Mode. The bag and the buttons of addons
+  can be dragged along the whole edge, beside the header too, up to the corner.
+- **A smaller sun and moon** at a square minimap: as big as the buttons at its edge.
+- **Buffs and debuffs no longer lie under a square minimap or a button at its edge,** such as the bag: they move aside, just as
+  far as needed. Their place in Edit Mode stays as you set it.
+- **+ and - of the minimap can be seen:** the theme no longer darkens them.
+- **No gap over a square minimap:** the game leaves room there for the ring of the round one and for the addon counter. The
+  square map now goes up to the header. It keeps its room while the counter is shown.
 - **No addon counter under the calendar:** the game's number there opens a list of the same addons as the bag at the
   minimap's edge, so it is hidden while the bag is there. To have it back, untick *Hide the game's addon counter* on the
   Minimap page.
+- **A new Edit Mode layout keeps the places** of the minimap icons' box and the loot rolls from the layout it was made from.
+  They could land on an older or the default place: with a character's own layout in the list, in a client that is not
+  English, and with *New Layout*.
+- **Fixes from a check of the whole addon:**
+  - The experience bar comes back after a battleground. It could stay away until the next time you gained experience.
+  - A loot roll you moved no longer takes the game's other messages along, and its windows have a dark ground in the theme.
+  - The right bars get the size that fits at once when the gap between their boxes grows, and so does the background behind them.
+  - On the large square minimap without the bag, addon buttons that belong under the header or the sun stand side by side
+    instead of on each other. A button given back from the bag can be dragged again.
+  - The shield of a cast that cannot be interrupted no longer covers the first letter of the spell on a bar without its icon.
+  - A number typed in the settings goes to the frame it was typed for, also when you pick another frame before pressing Enter.
+  - Your cast bar no longer lies on your pet when you change the size of your frame.
+  - With *Windows can be dragged* off the bags are the game's again.
+  - Buffs the game gathers into one icon have the frame of the others.
+  - In the party, somebody who comes into the place of another no longer looks as if they had just lost health.
+  - The pale trail of lost health lies on the right bar when a druid shifts in a fight.
+  - A setting that has no effect at the moment is grey, and Edit Mode's settings follow when a frame is dragged.
 
 ## 0.1.3
 

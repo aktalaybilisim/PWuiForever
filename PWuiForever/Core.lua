@@ -64,10 +64,10 @@ function ns.module(name, m)
 end
 
 -- Runs one step of every module; a module that fails says so and the others go on.
-local function each(step)
+local function each(step, only)
 	for i = 1, #modules do
 		local m = modules[i]
-		if m[step] and not m.broken then
+		if m[step] and not m.broken and (not only or only[m.name]) then
 			local ok, err = pcall(m[step])
 			if not ok then
 				if step == "setup" then m.broken = true end
@@ -77,8 +77,16 @@ local function each(step)
 	end
 end
 
-function ns.apply()
-	each("apply")
+-- What a setting of the frames or of the bars is for: a number dragged in Edit Mode changes many times in a second, and each time
+-- only these are dressed again.
+local READ_BY = {
+	frames = { UnitFrames = true, HealthBar = true, Portrait = true, Party = true, CastBar = true },
+	bars = { ActionBars = true },
+}
+
+-- part: "frames", "bars", or nil: everything.
+function ns.apply(part)
+	each("apply", READ_BY[part])
 end
 
 -- "areas.unit" -> db.areas, "unit"
@@ -97,9 +105,16 @@ function ns.get(key)
 	return t[k]
 end
 
+-- The theme that is switched off is the one /pwui dark brings back, whatever switched it off.
+local function leaving(theme)
+	local db = ns.db
+	if theme == "off" and db.theme ~= "off" then db.lastTheme = db.theme end
+end
+
 function ns.set(key, value)
 	local t, k = resolve(key)
 	if t[k] == value then return end
+	if key == "theme" then leaving(value) end
 	t[k] = value
 	ns.apply()
 end
@@ -111,11 +126,34 @@ function ns.getAll(name)
 	return true
 end
 
+-- How high the portrait stands (`faceHigh`) belongs to the theme it was set for: in another one it would hang beside its bars.
+-- Each keeps its own (`highs`: theme -> height); one that has none yet has its portrait in its own place.
+local function heights(db)
+	for _, key in ipairs(ns.FRAMES) do
+		local cfg = db.frames[key]
+		if cfg.shape and type(cfg.highs) ~= "table" then
+			-- Before this there was one for all. It was set for a theme in the game's box: there it stays.
+			cfg.highs = { before = cfg.faceHigh }
+			if ns.BOXED[cfg.shape] then cfg.faceHigh = 0 end
+		end
+	end
+end
+
+local function theme(cfg, shape)
+	local highs = cfg.highs
+	highs[cfg.shape] = cfg.faceHigh
+	cfg.shape = shape
+	cfg.faceHigh = highs[shape] or not ns.BOXED[shape] and highs.before or 0
+end
+
 function ns.setAll(name, value)
 	for _, key in ipairs(ns.FRAMES) do
-		if ns.frameHas(key, name) then ns.db.frames[key][name] = value end
+		local cfg = ns.db.frames[key]
+		if ns.frameHas(key, name) and cfg[name] ~= value then
+			if name == "shape" then theme(cfg, value) else cfg[name] = value end
+		end
 	end
-	ns.apply()
+	ns.apply("frames")
 end
 
 function ns.frameGet(key, name)
@@ -130,6 +168,11 @@ local TWIN = { player = "target", target = "player" }
 local BOTH = { together = true, byNumber = true, high = true }
 local AS_PAIR = { size = true, shape = true, faceSize = true, faceHigh = true, manaTall = true, between = true, away = true }
 
+-- The numbers of a place were written here and not by hand: the settings open in Edit Mode still show the old ones.
+local function shown()
+	if ns.EditMode and ns.EditMode.redraw then C_Timer.After(0, ns.EditMode.redraw) end
+end
+
 function ns.frameSet(key, name, value)
 	if key == "all" then
 		ns.setAll(name, value)
@@ -138,10 +181,15 @@ function ns.frameSet(key, name, value)
 	end
 	local t = ns.db.frames[key]
 	if t[name] == value then return end
-	t[name] = value
+	if name == "shape" then theme(t, value) else t[name] = value end
 	local twin = ns.db.frames[TWIN[key]]
 	if twin and (BOTH[name] or AS_PAIR[name] and t.together) then
-		twin[name] = value
+		if name == "shape" then
+			theme(twin, value)
+			twin.faceHigh = t.faceHigh
+		else
+			twin[name] = value
+		end
 		if name == "together" and value then
 			for pair in pairs(AS_PAIR) do twin[pair] = t[pair] end
 		elseif name == "byNumber" and value then
@@ -150,9 +198,10 @@ function ns.frameSet(key, name, value)
 			local twinAway = ns.UnitFrames.here(TWIN[key])
 			if away then t.away, t.high, twin.high = away, high, high end
 			if twinAway then twin.away = twinAway end
+			shown()
 		end
 	end
-	ns.apply()
+	ns.apply("frames")
 	if ns.Window then ns.Window.refresh() end
 end
 
@@ -161,8 +210,9 @@ function ns.framePlace(key, away, high)
 	local t, twin = ns.db.frames[key], ns.db.frames[TWIN[key]]
 	t.away, t.high, twin.high = away, high, high
 	if t.together then twin.away = away end
-	ns.apply()
+	ns.apply("frames")
 	if ns.Window then ns.Window.refresh() end
+	shown()
 end
 
 -- "all": are all of them on; of a number the main bar's.
@@ -186,7 +236,7 @@ function ns.barSet(key, name, value)
 		end
 	end
 	if not changed then return end
-	ns.apply()
+	ns.apply("bars")
 	if ns.Window then ns.Window.refresh() end
 end
 
@@ -208,6 +258,7 @@ end
 function ns.setLook(id)
 	for _, look in ipairs(ns.LOOKS) do
 		if look[1] == id then
+			leaving(look.set.theme)
 			for k, v in pairs(look.set) do
 				if type(v) == "table" then
 					ns.db[k] = {}
@@ -238,7 +289,6 @@ function ns.toggleTheme()
 	if db.theme == "off" then
 		ns.set("theme", db.lastTheme or "dark")
 	else
-		db.lastTheme = db.theme
 		ns.set("theme", "off")
 	end
 end
@@ -324,6 +374,7 @@ SlashCmdList.PWUIFOREVER = function(msg)
 			end
 		end
 		db.lastTheme = nil
+		heights(db)
 		ns.apply()
 		if ns.Window then ns.Window.refresh() end
 		Print(ns.L("Ayarlar ilk haline döndü.", "The settings are back to how they started."))
@@ -360,6 +411,7 @@ ns.on("PLAYER_LOGIN", function()
 			end
 		end
 	end
+	heights(db)
 	local known = false
 	for _, t in ipairs(ns.THEMES) do known = known or t == db.theme end
 	if not known then db.theme = ns.DEFAULTS.theme end
