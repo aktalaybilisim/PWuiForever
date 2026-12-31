@@ -3,8 +3,10 @@ local ADDON, ns = ...
 -- The cast bars: yours, your target's and your focus's; each has settings of its own (the `cast` options of ns.FRAME_OPTIONS,
 -- in db.frames[key]).
 --
--- They are drawn here (`castLook`): one box with the icon of the spell, its name and the seconds that are left in it, in the
--- metal of the unit frames ("box") or without any ("plain"). All of it is art of the game's. The game's own bar still does the
+-- They are drawn here (`castLook`): one box with the icon of the spell, its name and the seconds that are left in it. "match": it
+-- goes with what it stands at. Your own, over the action bars, has the frame of the buttons (`buttonFrame`, the Skins page); under
+-- a unit frame it is one more bar of that, in the line of its theme (HealthBar.lua) or in its metal. "box": the metal of the unit
+-- frames, always. "plain": none. All of it is art of the game's. The game's own bar still does the
 -- work under it: it knows when a cast begins and ends, how far it is, where Edit Mode wants it and when to fade out. Ours hangs
 -- on it and is told what it is told, also what the game hides from addons (a target in a fight): that is only handed on.
 -- Nothing is taken from the game's bar: its pieces are cut to nothing by a mask that lies elsewhere (veil), because it sets
@@ -43,7 +45,7 @@ ns.CastBar = CastBar
 -- ---------------------------------------------------------------------------------------------
 -- Our drawing
 
-local METAL, SHIELD = "UI-CastingBar-Frame", "UI-CastingBar-Shield"
+local SHIELD = "UI-CastingBar-Shield"
 local GROUND, FILL, LIGHT = "UI-CastingBar-Background", "widgetstatusbar-fill-white", "UI-CastingBar-Pip"
 local OVER, UNDERNEATH = "_GM_BehaviorMessage_Top_InnerShadow", "_GM_BehaviorMessage_Bottom_InnerShadow"
 local SHAPE, CLAMP = "SquareMask", "CLAMPTOBLACKADDITIVE" -- (all of it is open: its size is what is seen)
@@ -82,24 +84,46 @@ local function schoolOf(spell)
 	return schools[spell]
 end
 
--- The looks. edge: how wide the metal is, or the dark rim without it; gap: between the icon and the bar.
-local LOOKS = { box = { edge = 2, gap = 2, metal = true }, plain = { edge = 1, gap = 1 } }
+-- The looks with metal round them: a picture of the game's, cut into its corners and what is between them, to be as wide and high
+-- as wanted. In pixels of it: wide, high: how big it is; cut: its corners; from, to: where what is seen of its metal begins and
+-- ends, at the left, the right, the top and the foot; line: a piece of its left side, for the line between the icon and the bar.
+-- unit: how big a pixel is here. trim: it is a frame of the action buttons, in their colour and not in that of the unit frame.
+local METALS = {
+	box = { atlas = "UI-CastingBar-Frame", wide = 213, high = 15, cut = 5, from = { 0, 0, 0, 0 }, to = { 2, 2, 2, 2 }, line = { 0, 2.5 }, unit = 1 },
+	button = { atlas = FRAME, wide = 46, high = 45, cut = 12, from = { 0.5, 3, 0.5, 2 }, to = { 2.5, 5, 2.5, 4 }, line = { 0, 2.5 }, unit = 0.88, trim = true },
+	classic = { file = "Interface\\Buttons\\UI-Quickslot2", wide = 64, high = 64, cut = 20, from = { 12, 13, 12, 13 }, to = { 15, 16, 15, 16 },
+		line = { 12, 15 }, unit = 0.85, trim = true },
+	plunder = { atlas = "plunderstorm-actionbar-slot-border", wide = 84, high = 84, cut = 26, from = { 11, 11, 11, 11 }, to = { 15, 15, 15, 15 },
+		line = { 11, 15 }, unit = 0.6, trim = true },
+}
+-- And without: edge: how wide the dark rim is, or the line of the theme of that name; gap: between the icon and the bar.
+local LINES = { plain = { edge = 1, gap = 1 }, shadow = { edge = 2.5, gap = 1.2 }, cut = { edge = 3.2, gap = 1.2 }, blade = { edge = 2.5, gap = 1.2 } }
 
--- The game's picture of the frame (213 x 15) is cut into corners this big and what is between them, to be as high as wanted.
-local CUT, LINE = 5, 2.5 -- LINE: how wide the metal is in it: the line between the icon and the bar
-local WIDE_ART, HIGH_ART = 213, 15
+-- "match": the look for each frame of the buttons, and for each theme of a unit frame that has a box of its own.
+local WITH_BUTTONS = { game = "button", classic = "classic", plunder = "plunder", none = "plain" }
+local WITH_FRAME = { shadow = "shadow", cut = "cut", step = "cut", blade = "blade" }
+
+local function drawable(look)
+	local m = METALS[look]
+	return m and (m.file or Skin.atlas(m.atlas)) or LINES[look] ~= nil
+end
+
+local function trim(tex) Skin.dark(tex, "bars", true) end
 
 -- A cast bar on `parent`. own(texture): each piece of its metal is handed to it, for the theme.
 function CastBar.draw(parent, own)
 	local s = CreateFrame("StatusBar", nil, parent) -- all of it hangs on what fills up; its textures lie layer over layer
-	local box = { bar = s, metal = {} }
+	local box = { bar = s }
 	local function piece(layer, sub, atlas)
 		local t = s:CreateTexture(nil, layer, nil, sub)
 		if atlas and Skin.atlas(atlas) then t:SetAtlas(atlas) end
 		return t
 	end
-	box.plate = ns.HealthBar.empty(piece("BACKGROUND", -2, GROUND)) -- behind all of it, where there is no metal
-	box.plate:SetVertexColor(0.08, 0.08, 0.08)
+	-- Behind all of it, where there is no metal: what is seen of it is the rim. (Not the art of the ground: that is clear at its
+	-- left and right end, and the rim was missing there.)
+	-- And under the icon and the bar in the others, so that nothing shows between the two.
+	box.plate = piece("BACKGROUND", -2, FILL)
+	box.plate:SetVertexColor(0.05, 0.05, 0.05)
 	box.ground = ns.HealthBar.empty(piece("BACKGROUND", -1, GROUND))
 	box.tone = piece("BACKGROUND", 0, FILL) -- the colour of what is cast, where the bar is empty
 	box.fill = piece("BACKGROUND", 2)
@@ -141,13 +165,18 @@ function CastBar.draw(parent, own)
 	box.light:AddMaskTexture(shape)
 	box.icon = piece("ARTWORK", 0)
 	box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- without the old border in the picture
-	for i = 1, 9 do
-		local t = piece("ARTWORK", 3)
-		t:SetTexelSnappingBias(0)
-		t:SetSnapToPixelGrid(false)
-		own(t)
-		box.metal[i] = t
+	local function nine(sub, dress)
+		local list = {}
+		for i = 1, 9 do
+			local t = piece("ARTWORK", sub)
+			t:SetTexelSnappingBias(0)
+			t:SetSnapToPixelGrid(false)
+			dress(t)
+			list[i] = t
+		end
+		return list
 	end
+	box.metal = nine(3, own)
 	box.flash = piece("OVERLAY", 1, FILL)
 	box.flash:SetAllPoints(box.fill)
 	box.flash:SetBlendMode("ADD")
@@ -166,55 +195,94 @@ function CastBar.draw(parent, own)
 	box.time:SetJustifyH("RIGHT")
 	box.time:SetPoint("RIGHT", s, "RIGHT", -4, 0)
 
+	local ox, oy = 0, 0
+	local function at(t, px, py, w, h) -- from its outer corner
+		t:SetSize(w, h)
+		t:SetPoint("TOPLEFT", parent, "TOPLEFT", ox + px, oy - py)
+	end
+	local case, shaped -- the line of a theme, and what cuts the corners or the end of all that is in it
+
+	-- The parent is drawn so many times as big as the frame ours belongs to: ours is as big as that.
+	function box.scale(k) s:SetScale(1 / k) end
+
 	-- Its outer edge begins x right of and y over the top left corner of the parent. icon: is there one. time: is there one.
-	-- shield: it can have one.
-	function box.lay(name, x, y, wide, high, icon, time, shield)
-		local look = LOOKS[name]
-		local inner = high - 2 * look.edge
-		local cell = icon and inner + look.gap or 0
+	-- shield: it can have one. theirs: it is under a target's frame, the mirror image of yours.
+	function box.lay(name, x, y, wide, high, icon, time, shield, theirs)
+		local metal, line = METALS[name], LINES[name]
+		local l, r, t, f, gap -- how wide the edge is on each side, and what is between the icon and the bar
+		if metal then
+			local function edge(i) return (metal.to[i] - metal.from[i]) * metal.unit end
+			l, r, t, f, gap = edge(1), edge(2), edge(3), edge(4), (metal.line[2] - metal.line[1]) * metal.unit - 0.5
+		else
+			l, r, t, f, gap = line.edge, line.edge, line.edge, line.edge, line.gap
+		end
+		local inner = high - t - f
+		local themed = line and name ~= "plain" and ns.HealthBar.single(name, theirs, l, t, wide - l - r, inner) or nil
+		local slant = themed and themed.box.lean and theirs and themed.box.lean * inner or 0 -- (so much is cut from its left end)
+		local across = inner + slant -- the icon: wider there, so that enough of it is left
+		local cell = icon and across + gap or 0
+		ox, oy = x, y
 		s:ClearAllPoints()
-		s:SetPoint("TOPLEFT", parent, "TOPLEFT", x + look.edge + cell, y - look.edge)
-		s:SetSize(wide - 2 * look.edge - cell, inner)
+		s:SetPoint("TOPLEFT", parent, "TOPLEFT", x + l + cell, y - t)
+		s:SetSize(wide - l - r - cell, inner)
 		box.ground:SetAllPoints(s)
 		box.tone:SetAllPoints(s)
 		box.scene:SetAllPoints(s)
 		box.lit:SetAllPoints(s)
-		local function at(t, px, py, w, h) -- from the outer corner
-			t:SetSize(w, h)
-			t:SetPoint("TOPLEFT", s, "TOPLEFT", px - look.edge - cell, look.edge - py)
-		end
-		at(box.plate, 0, 0, wide, high)
-		box.plate:SetShown(not look.metal)
-		at(box.icon, look.edge, look.edge, inner, inner)
+		if name == "plain" then at(box.plate, 0, 0, wide, high) else at(box.plate, l, t, wide - l - r, inner) end
+		box.plate:SetShown(name ~= "box")
+		at(box.icon, l, t, across, inner)
+		local cut = 0.42 * inner / across -- (without the old border in the picture, and never pulled wider)
+		box.icon:SetTexCoord(0.08, 0.92, 0.5 - cut, 0.5 + cut)
 		box.icon:SetShown(icon)
-		at(box.over, look.edge + cell, look.edge, wide - 2 * look.edge - cell, inner * 0.22)
-		at(box.under, look.edge + cell, high - look.edge - inner * 0.22, wide - 2 * look.edge - cell, inner * 0.22)
+		at(box.over, l + cell, t, wide - l - r - cell, inner * 0.22)
+		at(box.under, l + cell, high - f - inner * 0.22, wide - l - r - cell, inner * 0.22)
 		box.light:SetSize(inner * 0.4, inner * 1.1)
 		box.shield:SetSize(inner * 0.62, inner * 0.74) -- on the lower corner of the icon, or at the beginning of the bar
-		box.shield:SetPoint("CENTER", s, "BOTTOMLEFT", icon and -look.gap - inner * 0.12 or inner * 0.3, inner * 0.22)
+		box.shield:SetPoint("CENTER", s, "BOTTOMLEFT", icon and -gap - inner * 0.12 or slant + inner * 0.3, inner * 0.22)
 		local font = inner > 16 and "GameFontHighlight" or "GameFontHighlightSmall"
 		box.name:SetFontObject(font)
 		box.time:SetFontObject(TextStatusBarText or font) -- the numbers in the bars of the frames
 		-- The time has a room of its own: how wide its text is may be hidden.
-		box.name:SetPoint("LEFT", s, "LEFT", shield and not icon and inner * 0.62 + 3 or 4, 0) -- (clear of the shield)
+		box.name:SetPoint("LEFT", s, "LEFT", (icon and 0 or slant) + (shield and not icon and inner * 0.62 + 3 or 4), 0) -- (clear of the shield)
 		box.name:SetPoint("RIGHT", s, "RIGHT", time and -inner * 0.6 - 22 or -4, 0)
-		for i = 1, 9 do box.metal[i]:SetShown(look.metal == true and (i < 9 or icon)) end
-		if not look.metal then return end
-		local info = C_Texture.GetAtlasInfo(METAL) or {}
-		local aw, ah = info.width or WIDE_ART, info.height or HIGH_ART
-		local cx, cy, n = CUT / aw, CUT / ah, 0
-		for i, col in ipairs({ { 0, cx, 0, CUT }, { cx, 1 - cx, CUT, wide - 2 * CUT }, { 1 - cx, 1, wide - CUT, CUT } }) do
-			for j, row in ipairs({ { 0, cy, 0, CUT }, { cy, 1 - cy, CUT, high - 2 * CUT }, { 1 - cy, 1, high - CUT, CUT } }) do
+		if themed and not case then
+			case = ns.HealthBar.box(s, s, at, own, { level = -3 })
+			shaped = ns.HealthBar.edge(s, "health", at, { box.plate, box.ground, box.tone, box.scene, box.fill, box.lit, box.steady, box.shade,
+				box.icon, box.over, box.under, box.light, box.flash })
+		end
+		if case then
+			case.lay(themed)
+			shaped(themed)
+		end
+		if metal and metal.trim and not box.trim then box.trim = nine(4, trim) end
+		for _, set in ipairs({ "metal", "trim" }) do
+			local on = metal and (set == "trim") == (metal.trim == true)
+			for i, piece9 in ipairs(box[set] or {}) do piece9:SetShown(on and (i < 9 or icon) and true or false) end
+		end
+		if not metal then return end
+		local list = metal.trim and box.trim or box.metal
+		local function slice(tex, x1, x2, y1, y2) -- in pixels of the picture
+			x1, x2, y1, y2 = x1 / metal.wide, x2 / metal.wide, y1 / metal.high, y2 / metal.high
+			if metal.atlas then return Skin.slice(tex, metal.atlas, x1, x2, y1, y2) end
+			tex:SetTexture(metal.file)
+			tex:SetTexCoord(x1, x2, y1, y2)
+		end
+		local u, c, n = metal.unit, metal.cut, 0
+		local x1, x2 = -metal.from[1] * u, wide + metal.from[2] * u -- the picture: some have a shadow round the metal
+		local y1, y2 = -metal.from[3] * u, high + metal.from[4] * u
+		for i, col in ipairs({ { 0, c, x1, c * u }, { c, metal.wide - c, x1 + c * u, x2 - x1 - 2 * c * u }, { metal.wide - c, metal.wide, x2 - c * u, c * u } }) do
+			for j, row in ipairs({ { 0, c, y1, c * u }, { c, metal.high - c, y1 + c * u, y2 - y1 - 2 * c * u }, { metal.high - c, metal.high, y2 - c * u, c * u } }) do
 				if i ~= 2 or j ~= 2 then
 					n = n + 1
-					Skin.slice(box.metal[n], METAL, col[1], col[2], row[1], row[2])
-					at(box.metal[n], col[3], row[3], col[4], row[4])
+					slice(list[n], col[1], col[2], row[1], row[2])
+					at(list[n], col[3], row[3], col[4], row[4])
 				end
 			end
 		end
 		if icon then -- the line between them: a piece of the left edge
-			Skin.slice(box.metal[9], METAL, 0, LINE / aw, 0.4, 0.6)
-			at(box.metal[9], look.edge + inner - 0.25, look.edge, LINE, inner)
+			slice(list[9], metal.line[1], metal.line[2], metal.high * 0.4, metal.high * 0.6)
+			at(list[9], l + inner - 0.25, t, (metal.line[2] - metal.line[1]) * u, inner)
 		end
 	end
 
@@ -521,21 +589,41 @@ local FOOT = 75.5          -- so far down the game's frame is where the buffs be
 -- metal of the frame's foot.
 local OURS = { x = 21, y = 69, wide = 126, high = 17 }
 local END = 3.5 -- so much of it is the metal at its end, past the end of the bars
+-- Under a theme with a box of its own: it begins where the bars do and ends at the ring, its upper line on that of the box. y: as
+-- for the game's frame, whose foot is that much (BOXES) higher than theirs (HealthBar.under tells how much lower it is).
+local BOXES = 67.5
+local THEIRS = { shadow = { y = 67.5, high = 18 }, cut = { y = 68.1, high = 19.4 }, blade = { y = 67.6, high = 18 } }
+local BESIDE = 1.5 -- between it and the ring
 -- Yours fills the box it has in Edit Mode; under your frame it is a target's.
 local MINE = { x = 0, y = 0, wide = 208, high = 23 }
 local HANGING = { x = 0, y = 2, wide = 150, high = 17 }
+
+-- How big the game draws a target's bar next to its frame: beside a small focus frame a third bigger. Ours is a part of the
+-- frame, so it is as big as that.
+local function grown(b)
+	local k = b.own and b.key ~= "player" and b.bar:GetScale() or 1
+	return not ns.secret(k) and type(k) == "number" and k > 0 and k or 1
+end
 
 local function place(b)
 	if b.key == "player" then return end
 	local cfg, bar = ns.db.frames[b.key], b.bar
 	local picture, down = ns.HealthBar.under(b.key)
 	local x, y, wide, need
+	local k, high = grown(b), OURS.high
 	if b.own then
-		x, y = OURS.x, OURS.y
+		local themed, from, to, last = b.matched and THEIRS[b.own], nil, nil, END
+		x, y, to = OURS.x, OURS.y, OURS.x + OURS.wide
+		if themed then
+			y, high, last = themed.y, themed.high, BESIDE
+			local edge = LINES[b.own].edge
+			x, to = ns.HealthBar.beneath(b.key, y - BOXES + edge)
+			x, from = x - edge, to
+		end
 		local into = 0 -- how far the portrait reaches into it, wherever that is widest
-		for share = 0, 1, 0.5 do into = math.max(into, ns.Portrait.into(b.key, y + OURS.high * share + down)) end
-		wide = math.max(LEAST, OURS.wide - (into > 0 and into + END or 0))
-		need = OURS.y + OURS.high - FOOT + GAP
+		for share = 0, 1, 0.5 do into = math.max(into, ns.Portrait.into(b.key, y + high * share + down, from)) end
+		wide = math.max(LEAST, to - x - (into > 0 and into + last or 0))
+		need = y + high - FOOT + GAP
 	else
 		local icon = cfg.castIcon and ICON * cfg.castSize or 18 -- (the game's own: 20, and closer to the bar)
 		x, y = 25.5 + icon + SPACE, FOOT
@@ -544,30 +632,51 @@ local function place(b)
 	end
 	bar:ClearAllPoints()
 	if picture then -- (as the game hangs the buffs: also right for the smaller picture of a small creature)
-		bar:SetPoint("TOPLEFT", picture, "BOTTOMLEFT", x - 19 + cfg.castX, 84 - y - down + cfg.castY)
+		bar:SetPoint("TOPLEFT", picture, "BOTTOMLEFT", (x - 19) / k + cfg.castX, (84 - y - down) / k + cfg.castY)
 	else
-		bar:SetPoint("TOPLEFT", bar:GetParent(), "TOPLEFT", x + cfg.castX, cfg.castY - y)
+		bar:SetPoint("TOPLEFT", bar:GetParent(), "TOPLEFT", x / k + cfg.castX, cfg.castY - y / k)
 	end
-	bar:SetWidth(wide)
-	if b.own then b.box.lay(b.own, 0, 0, wide, OURS.high, cfg.castIcon, timed(b), b.key ~= "player") end
-	if b.ghost then b.ghost.look(b.own, wide, OURS.high, b.own and OURS.high - HIGH or STRIP, cfg.castIcon, cfg.castArt) end
+	bar:SetWidth(wide / k)
+	if b.own then
+		b.box.scale(k)
+		b.box.lay(b.own, 0, 0, wide, high, cfg.castIcon, timed(b), true, true)
+	end
+	if b.ghost then b.ghost.look(b.own, wide, high, b.own and high / k - HIGH or STRIP, cfg.castIcon, cfg.castArt, k) end
 	-- The buffs begin where it does. Moved away by hand it needs less of their place, or none.
-	local off = math.abs(cfg.castX) >= WIDE or math.abs(cfg.castY) >= need
-	ns.HealthBar.lower(b.key, bar:IsShown() and not off and need - cfg.castY or 0)
+	local off = math.abs(cfg.castX) * k >= WIDE or math.abs(cfg.castY) * k >= need
+	ns.HealthBar.lower(b.key, bar:IsShown() and not off and need - cfg.castY * k or 0)
 end
 
 -- ---------------------------------------------------------------------------------------------
 
+-- The look it has with its settings, and with what it stands at (nil: the game's own); and is it one that goes with that.
+local function lookOf(b)
+	local look, matched = ns.db.frames[b.key].castLook, false
+	if look == "game" or not Skin.atlas(FILL) then return nil, false end
+	if look == "match" then
+		matched = true
+		if b.key == "player" and b.bar.look ~= "UNITFRAME" then
+			look = WITH_BUTTONS[ns.db.buttonFrame] or "button"
+		else
+			look = WITH_FRAME[ns.HealthBar.drawn(b.key) or ""] or "box"
+			if look == "blade" and b.key == "player" then look = "cut" end -- (it stands on its own there: nothing goes on in it)
+		end
+	end
+	if not drawable(look) then look, matched = "box", false end
+	return drawable(look) and look or nil, matched
+end
+
 local function dress(b)
 	local cfg = ns.db.frames[b.key]
-	b.own = LOOKS[cfg.castLook] and Skin.atlas(METAL) and Skin.atlas(FILL) and cfg.castLook or nil
+	b.own, b.matched = lookOf(b)
 	veil(b, b.own ~= nil)
 	iconOf(b)
 	b.box.bar:SetShown(b.own ~= nil)
 	paint(b)
 	if b.own and b.key == "player" then
 		local at = b.bar.look == "UNITFRAME" and HANGING or MINE
-		b.box.lay(b.own, at.x, at.y, at.wide, at.high, cfg.castIcon, timed(b), b.key ~= "player")
+		local high = at == HANGING and THEIRS[b.own] and THEIRS[b.own].high or at.high
+		b.box.lay(b.own, at.x, at.y, at.wide, high, cfg.castIcon, timed(b), false, false)
 	end
 end
 
@@ -672,6 +781,8 @@ local function add(key, bar)
 		hooksecurefunc(bar, "AdjustPosition", again)
 		bar:HookScript("OnShow", again) -- (the script has the game's own function, without the hook)
 		bar:HookScript("OnHide", again)
+		local frame = bar:GetParent()
+		if frame and type(frame.SetSmallSize) == "function" then hooksecurefunc(frame, "SetSmallSize", again) end
 		guarded(function() b.ghost = ns.EditMode.castBox(key, bar, bar:GetParent()) end, b)
 	end
 end
@@ -681,9 +792,17 @@ function CastBar.metal(key)
 	return function(tex) ns.UnitFrames.plate(tex, key, true) end
 end
 
--- Its frame is another one now: a bigger portrait, a taller mana bar.
+-- Its frame is another one now: a bigger portrait, a taller mana bar, another theme.
+local function stands(b)
+	if lookOf(b) ~= b.own then
+		dress(b)
+		clock(b)
+	end
+	place(b)
+end
+
 function CastBar.stand(key)
-	if bars[key] and ns.db then guarded(place, bars[key]) end
+	if bars[key] and ns.db then guarded(stands, bars[key]) end
 end
 
 -- Moves it by so much of the screen (in screen pixels: a length times its effective scale).

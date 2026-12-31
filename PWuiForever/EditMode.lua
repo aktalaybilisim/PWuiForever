@@ -419,12 +419,14 @@ function EditMode.castBox(key, bar, parent)
 	function g.step() return bar:GetEffectiveScale() end
 	function g.nudge(dx, dy) ns.CastBar.nudge(key, dx, dy) end
 	-- own: the look of ours, or nil for the game's. foot: how far that reaches below the real one. art: what is behind the name.
-	function g.look(own, wide, high, foot, icon, art)
+	-- k: how big the real one is drawn next to its frame.
+	function g.look(own, wide, high, foot, icon, art, k)
 		g.low = foot
 		box.bar:SetShown(own ~= nil)
 		for _, t in ipairs(stock) do t:SetShown(own == nil) end
 		if own then
-			box.lay(own, 0, 0, wide, high, icon, false)
+			box.scale(k)
+			box.lay(own, 0, 0, wide, high, icon, false, false, true)
 			box.sample(name, art)
 		end
 		if g:IsShown() then sync(key .. "cast") end

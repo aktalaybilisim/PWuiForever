@@ -303,6 +303,153 @@ local function visitOpen()
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- The damage meter: its rows as the bars of our frames are, one dark box each with the icon in it and the bar to all its edges.
+-- Only drawing: what a row says and how long its bar is stays the game's, which may hide both in a fight.
+
+local BAR, STOCK = "widgetstatusbar-fill-white", "UI-HUD-CoolDownManager-Bar" -- the fill, ours and the game's
+local OVER, UNDERNEATH, PIP = "_GM_BehaviorMessage_Top_InnerShadow", "_GM_BehaviorMessage_Bottom_InnerShadow", "UI-CastingBar-Pip"
+local rows = setmetatable({}, { __mode = "k" })   -- a row -> our pieces of it, `on`: it has our look now
+local meters = setmetatable({}, { __mode = "k" }) -- the windows of the meter that were seen
+
+local function piecesOf(entry)
+	local bar = entry.StatusBar
+	local r = { list = {} }
+	local function piece(owner, layer, sub, atlas)
+		local t = owner:CreateTexture(nil, layer, nil, sub)
+		if atlas then t:SetAtlas(atlas) end
+		r.list[#r.list + 1] = t
+		return t
+	end
+	r.plate = piece(entry, "BACKGROUND", 0, BAR)
+	r.plate:SetVertexColor(0.05, 0.05, 0.05)
+	local fill = bar:GetStatusBarTexture()
+	r.shade = piece(bar, "ARTWORK", 1) -- brighter towards its end, as the bars of the frames are
+	r.shade:SetColorTexture(1, 1, 1)
+	r.shade:SetAllPoints(fill)
+	r.shade:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.42), CreateColor(0, 0, 0, 0))
+	r.over, r.under = piece(bar, "ARTWORK", 2, OVER), piece(bar, "ARTWORK", 2, UNDERNEATH)
+	r.over:SetPoint("TOPLEFT")
+	r.over:SetPoint("TOPRIGHT")
+	r.under:SetPoint("BOTTOMLEFT")
+	r.under:SetPoint("BOTTOMRIGHT")
+	r.light = piece(bar, "ARTWORK", 3, PIP)
+	r.light:SetDesaturated(true)
+	r.light:SetBlendMode("ADD")
+	r.light:SetAlpha(0.35)
+	r.light:SetPoint("RIGHT", fill, "RIGHT", 1, 0) -- inside the bar: nothing of it on what is empty
+	return r
+end
+
+local function font(entry, object)
+	entry.StatusBar.Name:SetFontObject(object)
+	entry.StatusBar.Value:SetFontObject(object)
+end
+
+-- After the game has laid a row for the style that is set in Edit Mode. In the thin one the names stay over the bars.
+local function layRow(entry)
+	local r, bar = rows[entry], entry.StatusBar
+	if not r.on then return end
+	local high = entry:GetHeight()
+	if ns.secret(high) or high < 4 then return end
+	local thin = Enum.DamageMeterStyle and entry:GetStyle() == Enum.DamageMeterStyle.Thin
+	-- The icon is square and as high as the row, and a hair more: the row cuts off the old border in the picture.
+	local icon = entry.Icon
+	icon:ClearAllPoints()
+	icon:SetPoint("LEFT", entry, "LEFT", -1, 0)
+	icon:SetSize(high + 2, high + 2)
+	if thin then
+		r.plate:SetAllPoints(bar)
+	else
+		r.plate:SetAllPoints(entry)
+		bar:ClearAllPoints()
+		local there = icon.Icon:IsShown()
+		bar:SetPoint("TOPLEFT", entry, "TOPLEFT", (ns.secret(there) or there) and high + 2 or 0, 0)
+		bar:SetPoint("BOTTOMRIGHT", entry, "BOTTOMRIGHT", 0, 0)
+		bar.Name:SetPoint("LEFT", bar, "LEFT", 5, 0)
+		bar.Value:SetPoint("RIGHT", bar, "RIGHT", -5, 0)
+	end
+	local tall = thin and high * 0.4 or high
+	r.over:SetHeight(tall * 0.3)
+	r.under:SetHeight(tall * 0.3)
+	r.light:SetSize(6, tall * 2.5) -- (its pointed ends are cut off by the row)
+end
+
+local function dressRow(entry)
+	if forbidden(entry) or type(entry.StatusBar) ~= "table" or type(entry.Icon) ~= "table" then return end
+	local r, on = rows[entry], (PWui.Tint("hud")) and Skin.atlas(BAR) and true or false
+	if not r then
+		if not on then return end
+		r = piecesOf(entry)
+		rows[entry] = r
+		hooksecurefunc(entry, "UpdateStyle", layRow)
+		entry:HookScript("OnSizeChanged", layRow)
+	end
+	if r.on ~= on then
+		r.on = on
+		local bar = entry.StatusBar
+		Skin.fade(bar.Background, on)
+		Skin.fade(bar.BackgroundEdge, on)
+		bar:GetStatusBarTexture():SetAtlas(on and BAR or STOCK)
+		font(entry, on and GameFontHighlight or NumberFontNormal)
+		for _, t in ipairs(r.list) do t:SetShown(on) end
+		if not on then
+			entry.Icon:ClearAllPoints()
+			entry.Icon:SetPoint("LEFT")
+			entry.Icon:SetSize(24, 24)
+			entry:UpdateStyle()
+		end
+	end
+	layRow(entry)
+end
+
+local function rowsOf(box)
+	if type(box) ~= "table" or type(ScrollUtil) ~= "table" or not ScrollUtil.AddAcquiredFrameCallback then return end
+	ScrollUtil.AddAcquiredFrameCallback(box, function(_, entry) pcall(dressRow, entry) end, rows)
+	pcall(box.ForEachFrame, box, function(entry) dressRow(entry) end)
+end
+
+-- What is in the header is on one line and of one brightness: the three buttons at its right were three of each.
+local HEAD = { -- region, point, whose, its point, x and y of the game's, x and y of ours
+	{ "MinimizeButton", "TOPRIGHT", "Header", "TOPRIGHT", -3, -5, -2.7, -2.6 },
+	{ "SettingsDropdown", "RIGHT", "MinimizeButton", "LEFT", -2, -2, -2, -3.2 },
+	{ "SessionTimer", "TOPLEFT", "Header", "TOPLEFT", 1, -9, 1, -6.6 },
+	{ "DamageMeterTypeDropdown", "TOPLEFT", "SessionTimer", "TOPRIGHT", 0, 6, 0, 4.8 },
+}
+
+local function dressHead(window)
+	local on = PWui.Tint("hud") and true or false
+	if meters[window] == on then return end
+	meters[window] = on
+	for _, h in ipairs(HEAD) do
+		local region, to = window[h[1]], window[h[3]]
+		if region and to then region:SetPoint(h[2], to, h[4], on and h[7] or h[5], on and h[8] or h[6]) end
+	end
+	if window.MinimizeButton then window.MinimizeButton:SetScale(on and 1.1 or 1) end
+end
+
+local function meter(window)
+	if forbidden(window) then return end
+	if meters[window] == nil then
+		meters[window] = false
+		for name, art in pairs({ SessionDropdown = "Background", SettingsDropdown = "Icon", DamageMeterTypeDropdown = "Arrow" }) do
+			Skin.dark(path(window, name, art), "hud", nil, true)
+		end
+		local inner = window.MinimizeContainer
+		rowsOf(path(inner, "ScrollBox"))
+		rowsOf(path(inner, "SourceWindow", "ScrollBox"))
+		if path(inner, "LocalPlayerEntry") then dressRow(inner.LocalPlayerEntry) end
+	end
+	dressHead(window)
+end
+
+local function metersNow()
+	if type(DamageMeter) == "table" and type(DamageMeter.ForEachSessionWindow) == "function" then
+		DamageMeter:ForEachSessionWindow(function(window) meter(window) end)
+	end
+	for entry in pairs(rows) do dressRow(entry) end
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Moving
 
 local movable = setmetatable({}, { __mode = "k" }) -- window -> its name, once it can be dragged
@@ -567,7 +714,10 @@ local function setup()
 	end
 	-- another window of the damage meter
 	if type(DamageMeter) == "table" and type(DamageMeter.SetupSessionWindow) == "function" then
-		hooksecurefunc(DamageMeter, "SetupSessionWindow", function() visit(DamageMeter) end)
+		hooksecurefunc(DamageMeter, "SetupSessionWindow", function()
+			visit(DamageMeter)
+			if ns.db then metersNow() end
+		end)
 	end
 	ns.on("PLAYER_REGEN_DISABLED", function() if dragging then stop(dragging) end end) -- still allowed at this moment
 	ns.on("PLAYER_REGEN_ENABLED", function()
@@ -595,6 +745,7 @@ ns.Windows = ns.module("Windows", {
 	apply = function()
 		scan()
 		settle()
+		metersNow()
 	end,
 	-- A window of an addon (our own settings window): the same look as the game's.
 	dress = function(frame) pcall(dressAddon, frame) end,

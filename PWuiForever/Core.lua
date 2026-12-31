@@ -401,6 +401,13 @@ ns.on("PLAYER_LOGIN", function()
 		db.dark, db.darkness, db.classHealth, db.reactionHealth, db.classNames = nil, nil, nil, nil, nil
 	end
 	db.barGround, db.groundAlpha = nil, nil -- one setting for all bars, before each had its own
+	-- Up to 0.1.4 the metal box was what a cast bar came with, and nothing went with the skin or the frame: now that does.
+	if not db.castMatch then
+		for _, cfg in pairs(type(db.frames) == "table" and db.frames or {}) do
+			if type(cfg) == "table" and cfg.castLook == "box" then cfg.castLook = "match" end
+		end
+		db.castMatch = true
+	end
 	copyDefaults(db, ns.DEFAULTS)
 	for _, o in ipairs(ns.FRAME_OPTIONS) do -- (a choice this version does not have: what was a box before, or a look that is gone)
 		if o.kind == "choice" then

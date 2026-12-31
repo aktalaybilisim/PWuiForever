@@ -15,7 +15,7 @@ small party frames get a bigger one of ours in their place, and that can be turn
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Version 0.1.4. Everything runs inside the game.
+Version 0.1.5. Everything runs inside the game.
 
 ## Features
 
@@ -79,6 +79,8 @@ You, your target, your focus, the target of each, your pet and your party have t
 - **Class icon as the portrait**, with the game's own class icons.
 - **The name inside the health bar** (you, your target, your focus): the bar grows up to where the name was, twice as tall,
   and the name stands in it. Off, the name is back on the game's own strip.
+- **When mana comes back** (you): after a spell a golden light crosses the bar in the five seconds without mana from spirit,
+  then a blue one until the bar is full. Off with *Mana regeneration*.
 - **A taller mana bar** (you, your target, your focus, your party): 100% to 200%, for rage and energy too. It grows downwards
   and the foot of the frame goes with it; the health bar stays as it is. It needs the name inside the health bar.
 - **What is between the two bars:** nothing, so that they touch, a thin line, or the frame's own metal border.
@@ -110,14 +112,17 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 <p align="center"><img src="media/gallery/07_bars.jpg" alt="Cast bars with the icon, the name and the seconds left in one box, and experience without ticks"></p>
 
-- **One box for the whole cast,** in the metal of your frames: the icon of the spell, its name and the seconds left, on your own
-  cast bar, your target's and your focus's.
+- **One box for the whole cast:** the icon of the spell, its name and the seconds left, on your own cast bar, your target's and
+  your focus's.
+- **It goes with your skin:** your own cast bar has the frame you picked for the action buttons, your target's and your focus's
+  are a third bar of their frame, in the edge of its theme.
 - **The colour of the spell's school:** fire is orange, frost blue, holy gold, shadow purple, nature green and arcane violet, in
   the bar and, dim, behind the name. If you like a picture there, *Cast bar background* has the game's own painting of the school.
   The game hides from addons what a target casts, so its bar is gold.
 - **The colour says the rest:** blue is something that is made, grey with a small shield cannot be interrupted, red was. Without a
   school a spell is gold, and green while it is channelled.
-- **Three themes, for each bar on its own:** *Metal box*, *Plain* without the metal, and *Game's own* with the icon beside it.
+- **Or pick one yourself, for each bar on its own:** *Metal box*, *Plain* without the metal, or *Game's own* with the icon beside
+  it.
 - **Your target's cast bar where you look:** right under its mana bar and as wide, in front of everything, so you see in time
   what to interrupt. The buffs move down while it is there. Your focus's is the same.
 

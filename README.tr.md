@@ -16,7 +16,7 @@ kapatılabilir.
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Sürüm 0.1.4. Her şey oyunun içinde çalışır.
+Sürüm 0.1.5. Her şey oyunun içinde çalışır.
 
 ## Özellikler
 
@@ -81,6 +81,8 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 - **Portre yerine sınıf simgesi**, oyunun kendi sınıf simgeleriyle.
 - **İsim can barının içinde** (sen, hedefin, odağın): bar ismin durduğu yere kadar uzar, iki kat yüksek olur ve isim içinde
   yazar. Kapatınca isim oyunun kendi şeridine döner.
+- **Mananın geri gelişi** (sen): büyüden sonra ruhun mana vermediği beş saniyede barı altın bir ışık geçer, ardından bar
+  dolana kadar mavi bir ışık. *Mana yenilenme göstergesi* ile kapanır.
 - **Daha yüksek mana barı** (sen, hedefin, odağın, grubun): %100 ile %200 arası, öfke ve enerji için de. Aşağı doğru büyür,
   çerçevenin altı da onunla iner; can barı yerinde kalır. İsmin can barının içinde olması gerekir.
 - **Can ile mananın arası:** bitişik, ince bir çizgi ya da çerçevenin kendi metal kenarlığı.
@@ -111,14 +113,15 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 <p align="center"><img src="media/gallery/07_bars.jpg" alt="Simgesi, adı ve kalan süresiyle tek kutuda büyü barları, çentiksiz deneyim barı"></p>
 
-- **Büyünün tamamı tek kutuda,** çerçevelerinin metalinde: büyünün simgesi, adı ve kalan saniye. Kendi büyü barın, hedefininki
-  ve odağınınki böyle.
+- **Büyünün tamamı tek kutuda:** büyünün simgesi, adı ve kalan saniye. Kendi büyü barın, hedefininki ve odağınınki böyle.
+- **Skinine uyar:** kendi büyü barın aksiyon düğmeleri için seçtiğin çerçeveyi alır. Hedefininki ve odağınınki çerçevelerinin
+  üçüncü barıdır, onun temasının kenarlığıyla.
 - **Büyünün türü renginden belli:** ateş turuncu, buz mavi, kutsal altın, gölge mor, doğa yeşil, arkan eflatun; barda ve koyu
   tonuyla adının arkasında. Orada resim istersen *Büyü barı arka planı* ayarında oyunun kendi resimleri de var.
   Oyun bir hedefin hangi büyüyü yaptığını addonlardan gizler, o yüzden onun barı altın rengindedir.
 - **Gerisini renk söyler:** üretim mavi, küçük kalkanlı gri kesilemez, kırmızı kesilmiştir. Türü bilinmeyen büyü altın,
   kanallanıyorsa yeşildir.
-- **Üç tema, her bar için ayrı:** *Metal kutu*, metalsiz *Sade* ve simgesi yanında duran *Oyunun kendisi*.
+- **İstersen kendin seç, her bar için ayrı:** *Metal kutu*, metalsiz *Sade* ya da simgesi yanında duran *Oyunun kendisi*.
 - **Hedefinin büyü barı baktığın yerde:** mana barının hemen altında, onunla aynı genişlikte ve her şeyin önünde; neyi kesmen
   gerektiğini zamanında görürsün. O sırada buff'lar aşağı kayar. Odağınınki de aynıdır.
 

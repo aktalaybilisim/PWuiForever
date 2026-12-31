@@ -87,6 +87,9 @@ with it, or both take the colour of your theme. Do you prefer your class icon to
 Make the bar of mana, rage or energy up to twice as tall. It grows downwards, so your health bar stays where it is. Between
 the two you can have nothing, a thin line or a border.
 
+After a spell a golden light crosses your mana bar in the five seconds without mana from spirit, then a blue one until the bar
+is full. One box turns it off.
+
 When you lose health, the lost part stays pale for a moment and then runs out, and a light flares up at the end of the bar.
 Do you like it dark? Each frame can be all black.
 
@@ -97,6 +100,8 @@ Do you like it dark? Each frame can be all black.
 - **Cast bars** are one box with the icon of the spell, its name and the seconds left: yours, your target's and your focus's.
   Your own has the colour of the spell's school: fire, frost, holy, shadow, nature or arcane, with a picture of it if you like.
   The colour of a target's shows at a glance what can be interrupted.
+- **They go with your skin.** Your own cast bar has the frame you picked for the action buttons; your target's and your focus's
+  are a third bar of their frame, in the edge of its theme. Or pick another look for each.
 - **Your target's cast bar** is right under its mana bar and in front of everything, so you see in time what to interrupt. You
   can drag it anywhere in Edit Mode.
 - **Experience and reputation** are one smooth bar without ticks. The numbers and the percentage are always there, and the
@@ -286,6 +291,9 @@ uyar, ya da ikisi birden temanızın rengini alır. Yüzünüz yerine sınıf si
 Mana, öfke ya da enerji barını iki katına kadar yükseltin. Aşağı doğru büyür, can barınız yerinden oynamaz. İkisinin
 arasında hiçbir şey, ince bir çizgi ya da kenarlık olabilir.
 
+Büyüden sonra, ruhunuzun mana vermediği beş saniyede mana barınızı altın bir ışık geçer; ardından bar dolana kadar mavi bir
+ışık. Bir kutuyla kapanır.
+
 Can kaybedince kaybolan kısım bir an açık renkte kalır, sonra akıp gider; barın ucunda da bir ışık parlar. Koyu mu
 seversiniz? Her çerçeve bütünüyle siyah olabilir.
 
@@ -294,6 +302,8 @@ seversiniz? Her çerçeve bütünüyle siyah olabilir.
 - **Büyü barları** büyünün simgesi, adı ve kalan saniyesiyle tek bir kutudur: sizinki, hedefinizinki ve odağınızınki.
   Sizinki büyünün türünün rengindedir: ateş, buz, kutsal, gölge, doğa ya da arkan. İsterseniz arkasına resmi de gelir. Hedefinizin
   büyüsünde neyin kesilebileceği renginden belli olur.
+- **Skininize uyarlar.** Kendi büyü barınız aksiyon düğmeleri için seçtiğiniz çerçeveyi alır; hedefinizinki ve odağınızınki
+  çerçevelerinin üçüncü barıdır, onun temasının kenarlığıyla. İsterseniz her birine başka bir görünüm seçin.
 - **Hedefinizin büyü barı** mana barının hemen altında ve her şeyin önündedir; neyi kesmeniz gerektiğini zamanında görürsünüz.
   Düzenleme Modu'nda istediğiniz yere sürüklenir.
 - **Deneyim ve itibar** çentiksiz, düz bir bardır. Sayılar ve yüzde hep görünür; koyu kısım dinlenme deneyiminizin nereye

@@ -503,7 +503,7 @@ local function any(name, list)
 end
 
 local function judge(atlas)
-	local name = atlas:lower():gsub("^[_!]+", "")
+	local name = atlas:lower():gsub("^[_!]+", ""):gsub("%-shadowless", "") -- (a button without its shadow is still a button)
 	if any(name, NEVER) then return false end
 	return any(name, LIGHT) and "light" or any(name, FRAME) and "frame" or false
 end

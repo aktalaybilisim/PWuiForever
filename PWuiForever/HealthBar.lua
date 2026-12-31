@@ -181,6 +181,8 @@ local function edgesOf(laid)
 		return { health = e, mana = e }
 	elseif L.under then
 		return { health = corners(CORNERS, unpack(h, 1, 4)), mana = corners(CORNERS_LOW, unpack(p, 1, 4)) }
+	elseif L.single then
+		return not L.hollow and { health = corners(CORNERS_LOW, unpack(h, 1, 4)) } or nil
 	elseif not L.hollow then
 		local x1, x2 = mirror(laid.theirs, L.x, L.to)
 		local e = corners(CORNERS, x1, L.first, x2 - x1, laid.foot - L.first)
@@ -208,6 +210,16 @@ local function boxed(name, cfg, at, down)
 	local laid = { look = name, box = L, theirs = theirs, at = at, down = down, metal = metal, last = last, top = top, foot = foot,
 		health = fit(at.seen[1], x1, x2, L.first, last), healthCut = health, mana = fit(at.seen[2], from, to, top, foot), manaCut = power,
 		ground = health, under = power }
+	laid.edge = edgesOf(laid)
+	return laid
+end
+
+-- One low bar on its own in one of those themes, inside x, y, wide, high: for case.lay() and HealthBar.edge() below ("health").
+function HealthBar.single(name, theirs, x, y, wide, high)
+	local L = { single = true, first = y, foot = y + high, lean = LOOKS[name].lean, hollow = LOOKS[name].hollow }
+	L.x, L.to = mirror(theirs, x, x + wide)
+	local cut = { x, y, wide, high }
+	local laid = { look = name, box = L, theirs = theirs, foot = y + high, healthCut = cut, manaCut = cut }
 	laid.edge = edgesOf(laid)
 	return laid
 end
@@ -522,7 +534,7 @@ function HealthBar.box(back, front, put, own, o)
 					round(THINNER, m.manaCut)
 					round(THIN, m.healthCut)
 				else
-					round(THIN, { x1, y1, x2 - x1, y2 - y1 })
+					round(m.box.single and THINNER or THIN, { x1, y1, x2 - x1, y2 - y1 })
 				end
 			end
 			if m.metal then -- its line once more, between the two
@@ -1067,13 +1079,14 @@ local function ground(b)
 end
 
 -- A box of ours ends a little further down than the game's: what stands right under it does too.
+local AIR = 4 -- and so much is left free over a target's buffs, which the game hangs right at the metal
 local function lower(b) return themed(b) and b.laid.box.foot - 67.5 or 0 end
 
 -- What the game hangs under a frame goes down with its foot: a target's buffs, and under your frame the totems and the pet.
 local function hang(b)
 	local region, p = b.below, b.hung
-	local down = (b.on or 0) + (b.room or 0)
-	if (b.room or 0) > 0 then down = down + lower(b) end
+	local down = (b.on or 0) + (b.room or 0) + lower(b)
+	if b.on and b.key ~= "player" then down = down + AIR end
 	if not region or not p or p[1]:find("^BOTTOM") then return end -- (buffs over the frame)
 	if down == 0 and not b.moved then return end -- it is where the game has it
 	if InCombatLockdown() and region:IsProtected() then
@@ -1153,6 +1166,12 @@ end
 function HealthBar.drawn(key)
 	local b = frames[key]
 	return b and themed(b) and b.laid.look or nil
+end
+
+-- From where to where it goes so far under the foot of that box, as if that went on.
+function HealthBar.beneath(key, past)
+	local laid = frames[key].laid
+	return across(laid, laid.foot + past)
 end
 
 -- The box of `key` is closed at the portrait now, or it is the game's picture again (Portrait.lua).
@@ -1365,6 +1384,127 @@ local function below(key, region, where, call)
 	end)
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- When mana comes back. A spell that costs mana stops what your spirit gives for five seconds; after that some comes in every
+-- two. A light crosses your mana bar: golden for the five seconds, blue from one time to the next. How much mana you have may be
+-- a hidden number in a fight, that it changed is not. The beat is only shown once it was seen: two times that far apart.
+
+local REST, BEAT, OFF = 5, 2, 0.3 -- OFF: so much may a beat be early or late
+local GOLD, BLUE = { 1, 0.62, 0.08 }, { 0.45, 0.75, 0.9 }
+local regen -- { bar, line = goes from 0 to 1, nobody sees it, light, spent, beat = when, sure = that is a beat, last = how much there was }
+
+-- Does this spell cost mana? What the game does not tell counts as yes.
+local function costsMana(spell)
+	if ns.secret(spell) then return true end
+	local costs = spell and C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(spell)
+	if ns.secret(costs) then return true end
+	for _, c in ipairs(costs or {}) do
+		if ns.secret(c.type) or ns.secret(c.cost) then return true end
+		if c.type == 0 and (c.cost or 0) > 0 then return true end
+	end
+	return false
+end
+
+-- On a full bar nothing comes in: no light. Where the amount is hidden only the game knows that, and makes the light clear.
+local notFull
+local function full()
+	local have, most = UnitPower("player", 0), UnitPowerMax("player", 0)
+	return not ns.secret(have) and not ns.secret(most) and have >= most
+end
+local function clearWhenFull(light) light:SetAlpha(UnitPowerPercent("player", 0, false, notFull)) end
+
+-- How far the light is now, and its colour; nil: none.
+local function regenAt(now)
+	local r = regen
+	if full() then return nil end
+	local kind = UnitPowerType("player")
+	if not ns.secret(kind) and kind ~= 0 or (r.bar.unit or "player") ~= "player" then return nil end
+	if r.spent and now - r.spent < REST then return (now - r.spent) / REST, GOLD end
+	-- (full: nothing comes in any more)
+	if not r.sure or now - math.max(r.beat, (r.spent or 0) + REST) > 2 * BEAT + OFF then return nil end
+	return (now - r.beat) % BEAT / BEAT, BLUE
+end
+
+local function moveRegen()
+	local share, colour = regenAt(GetTime())
+	if not share then
+		regen.line:Hide()
+		regen.light:Hide()
+		return
+	end
+	regen.line:SetValue(share)
+	regen.light:SetVertexColor(colour[1], colour[2], colour[3])
+	if not notFull then return end
+	-- (the blue one is not worth a light that may never end, if the game does not answer)
+	if not pcall(clearWhenFull, regen.light) then regen.light:SetAlpha(colour == BLUE and ns.secret(UnitPower("player", 0)) and 0 or 1) end
+end
+
+local function showRegen()
+	if not regen or not ns.db then return end
+	local on = ns.db.frames.player.regen and regenAt(GetTime()) ~= nil
+	regen.line:SetShown(on)
+	regen.light:SetShown(on)
+	if on then moveRegen() end
+end
+
+local function manaCame(unit, token)
+	if not regen or unit ~= "player" or token ~= "MANA" then return end
+	local r, now = regen, GetTime()
+	local have, most = UnitPower("player", 0), UnitPowerMax("player", 0)
+	local before = r.last
+	if ns.secret(have) then
+		r.last = nil
+		if r.spent and now - r.spent < OFF then return end -- that was the spell
+	else
+		r.last = have
+		if not before or have <= before then return end
+		if not ns.secret(most) and have >= most then r.sure = false end
+	end
+	local gap = r.beat and now - r.beat or 0
+	local times = math.floor(gap / BEAT + 0.5)
+	if times >= 1 and times <= 6 and math.abs(gap - times * BEAT) <= OFF then
+		r.beat, r.sure = now, ns.secret(have) or ns.secret(most) or have < most
+	elseif not r.sure or gap > 6 * BEAT then -- (else a potion, between two beats)
+		r.beat, r.sure = now, false
+	end
+	showRegen()
+end
+
+local function addRegen()
+	local m = frames.player and frames.player.mana
+	if not m then return end
+	local line = CreateFrame("StatusBar", nil, m.bar)
+	line:SetAllPoints(m.bar)
+	line:SetMinMaxValues(0, 1)
+	local tex = line:CreateTexture(nil, "BACKGROUND")
+	tex:SetTexture("Interface\\Buttons\\WHITE8X8")
+	tex:SetAlpha(0)
+	line:SetStatusBarTexture(tex)
+	local light = m.bar:CreateTexture(nil, "ARTWORK", nil, 3) -- over the mana, under its numbers
+	light:SetAtlas("UI-CastingBar-Pip")
+	light:SetDesaturated(true)
+	light:SetBlendMode("ADD")
+	light:SetPoint("TOP", tex, "TOPRIGHT", 0, 10) -- (its pointed ends are cut off with the bar)
+	light:SetPoint("BOTTOM", tex, "BOTTOMRIGHT", 0, -10)
+	light:SetWidth(4)
+	if C_CurveUtil and C_CurveUtil.CreateCurve then
+		notFull = C_CurveUtil.CreateCurve()
+		for _, p in ipairs({ { 0, 1 }, { 0.995, 1 }, { 0.999, 0 }, { 1, 0 } }) do notFull:AddPoint(p[1], p[2]) end
+	end
+	light:AddMaskTexture(m.mask) -- cut with the bar, in every theme (cutBars)
+	light:Hide()
+	line:Hide()
+	line:SetScript("OnUpdate", moveRegen)
+	regen = { bar = m.bar, line = line, light = light }
+	ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spell)
+		if unit ~= "player" or not costsMana(spell) then return end
+		regen.spent = GetTime()
+		showRegen()
+	end)
+	ns.on("UNIT_POWER_UPDATE", manaCame)
+	ns.on("UNIT_DISPLAYPOWER", function(unit) if unit == "player" then showRegen() end end) -- a druid back from a form
+end
+
 function HealthBar.setup()
 	add("player", path(PlayerFrame, "PlayerFrameContainer"), path(PlayerFrame, "PlayerFrameContent", "PlayerFrameContentMain"))
 	if frames.player and type(PlayerFrame_UpdateHealthBarVisuals) == "function" then
@@ -1387,6 +1527,7 @@ function HealthBar.setup()
 			if ns.db then refresh("player") end
 		end)
 	end
+	addRegen()
 	if type(GetPlayerBottomManagedFrameContainer) == "function" then
 		below("player", GetPlayerBottomManagedFrameContainer(), _G, "PlayerFrame_ToPlayerArt")
 	end
@@ -1418,6 +1559,7 @@ function HealthBar.apply()
 		warn(key)
 		if frames[key].ground then trail(key) end
 	end
+	showRegen()
 end
 
 -- Is the bar of this frame one with its name, as far as the settings go (the name is drawn for it then: UnitFrames.lua).

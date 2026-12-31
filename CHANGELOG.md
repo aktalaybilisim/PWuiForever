@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.5
+
+- **Mana regeneration on your mana bar:** after a spell that costs mana a golden light crosses the bar in the five seconds in
+  which your spirit gives none, then a blue one from one time mana comes in to the next, until the bar is full. Off with *Mana regeneration* under
+  *Health, mana*.
+- **The damage meter goes with the frames:** each row is one dark box with a square icon and a soft bar that fills it, without the
+  pale outline and the thick black letters, and the buttons in its header are of one brightness and on one line. Its settings in
+  Edit Mode (height, style, icons) stay as they are, and without the theme for the modules it is the game's own again.
+- **Your target's and your focus's buffs no longer stick to the bars:** there is a little room over them, in every theme.
+- **Small arrow and gear buttons without a shadow** follow the theme everywhere; they had stayed bright.
+- **Cast bars go with your skin and your frames** (*Matching*, under *Cast bar theme*, on by default). Your own cast bar has the
+  frame of the action buttons, whichever you pick under *Button frame* on the Skins page: Forever, Classic square, Pirate or none.
+  Your target's and your focus's are a part of their frame, a third bar under the health and the mana: in the soft line of
+  *Shadow*, the cut corners of *Cut corners* and *Step*, or with the slant of *Blade* going on in them. They begin where the bars
+  begin and end at the ring of the portrait. A cast bar that had the metal box now goes with them; *Metal box* is still there.
+- **The cast bar beside a small focus frame** is as big as the frame. It was a third bigger and lay on the portrait and the level.
+- **The *Plain* cast bar has its thin dark line on all four sides:** it was missing at the left and right end.
+
 ## 0.1.4
 
 - **Four frame themes of PWui's own,** for you, your target, your focus and your party: *Shadow*, no metal edge, only a soft

@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.1.4"
+ns.VERSION = "0.1.5"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/pwui harf) keeps them.
@@ -180,6 +180,10 @@ ns.FRAME_OPTIONS = {
 		text = { "Barlar portreden dışarı dolar", "Bars fill from the portrait outwards" },
 		tip = { "Can ve mana senin çerçevenin aynadaki hâli gibi dolar: portreden sola doğru, azalınca boşluk sol uçta açılır. Kapalıyken oyundaki gibi soldan sağa dolar.",
 			"Health and mana fill as the mirror image of your own frame: from the portrait to the left, and what is lost goes at the left end. Off: from left to right, as in the game." } },
+	{ name = "regen", bars = true, kind = "check", default = true, on = { player = true },
+		text = { "Mana yenilenme göstergesi", "Mana regeneration" },
+		tip = { "Mana harcayan bir büyüden sonra mananın yenilenmesi beş saniye durur: altın bir ışık o sürede mana barını baştan sona geçer. Sonra mavi ışık, mananın her gelişinde bir tur atar.",
+			"After a spell that costs mana its regeneration rests for five seconds: a golden light crosses the mana bar in that time. Then a blue one crosses it once for every time mana comes in." } },
 	{ name = "trail", bars = true, kind = "check", default = true, all = true, on = { player = true, target = true, focus = true, party = true },
 		needs = inHealth,
 		text = { "Can değişince ışık ve iz", "Light and trail when health changes" },
@@ -261,11 +265,13 @@ ns.FRAME_OPTIONS = {
 		tip = { "Açıkken ejderha ve çerçeve seçtiğin temanın rengini alır. Kapalıyken altın ya da gümüş kalır, tema koyu olsa da.",
 			"On: the dragon and the frame take the theme you picked. Off: they stay gold or silver, in a dark theme too." } },
 	-- The cast bar under a frame, or yours wherever it stands (cast: Edit Mode shows yours at the cast bar's own box).
-	{ name = "castLook", kind = "choice", default = "box", cast = true, on = MAIN,
+	{ name = "castLook", kind = "choice", default = "match", cast = true, on = MAIN,
 		text = { "Büyü barı teması", "Cast bar theme" },
-		tip = { "Büyü barının nasıl çizildiği. Simge, isim ve kalan süre ilk ikisinde barın içindedir.",
-			"How the cast bar is drawn. In the first two the icon, the name and the time left are inside the bar." },
+		tip = { "Büyü barının nasıl çizildiği. Simge, isim ve kalan süre ilk üçünde barın içindedir.",
+			"How the cast bar is drawn. In the first three the icon, the name and the time left are inside the bar." },
 		values = {
+			{ "match", { "Uyumlu", "Matching" }, tip = { "Durduğu yere uyar ve onu değiştirince bu da değişir. Senin barın, Skinler sayfasında seçtiğin düğme çerçevesini alır. Hedefin ve odağın barı kendi çerçevesinin bir parçasıdır: onun temasının kenarlığıyla, altında üçüncü bar gibi durur.",
+				"Goes with what it stands at, and changes with it. Your bar has the button frame you picked on the Skins page. Your target's and your focus's are a part of their frame: a third bar under the two, in the edge of its theme." } },
 			{ "box", { "Metal kutu", "Metal box" }, art = "UI-CastingBar-Frame", tip = { "Çerçevelerin metalinde tek bir kutu: solda simge, içinde isim ve kalan süre.", "One box in the metal of the frames: the icon at the left, the name and the time left in it." } },
 			{ "plain", { "Sade", "Plain" }, art = "widgetstatusbar-fill-white", tip = { "Aynı kutu, metal kenarlığı olmadan.", "The same box without the metal." } },
 			{ "game", { "Oyunun kendisi", "Game's own" }, tip = { "Oyunun kendi barı: isim altındaki şeritte, simge yanında.", "The game's own bar: the name in the strip under it, the icon beside it." } },
