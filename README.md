@@ -15,7 +15,7 @@ small party frames get a bigger one of ours in their place, and that can be turn
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Version 0.1.5. Everything runs inside the game.
+Version 0.1.6. Everything runs inside the game.
 
 ## Features
 
@@ -203,6 +203,7 @@ You, your target, your focus, the target of each, your pet and your party have t
 
 - **Your buffs get the frame and the rounded corners of the action buttons**, so the two read as one set. Debuffs keep the
   game's coloured border, which says what kind they are.
+- **The buffs under your target and your focus look the same:** all of one size, in that frame, in the colour of your theme.
 
 ### Experience and reputation
 

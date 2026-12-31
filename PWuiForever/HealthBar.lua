@@ -79,15 +79,15 @@ end
 -- target's is the mirror image, just as high, so that the two are level. x to `to`: the bars from side to side; first, meet,
 -- foot: the health's top, where it meets the mana, the mana's foot; name, number: the middle of the two lines of text in the
 -- health; under: the mana has a box of its own, { x, to, top }; lean: how much further in the outer end is with every unit down;
--- deep, low: how high the shadow is over the health and over the mana; hollow: its box has no ground, ours is behind the bars.
+-- deep, low: how high the shadow is over the health and over the mana; rim: how wide its line is; hollow: its box has no ground, ours is behind the bars.
 -- x is where they begin at the latest: they reach under the ring of the portrait, by `tuck` at the corner that is the furthest
 -- from it (tucked).
 local FULL = 232 -- how wide the game's frame is
 local LOOKS = {
-	shadow = { x = 80, to = 212, first = 27, meet = 59.5, foot = 71, name = 36.5, number = 50.5, deep = 9, low = 4.5, hollow = true, tuck = 1.5 },
-	cut = { x = 78, to = 212, first = 27, meet = 59, foot = 71, name = 36.5, number = 50.3, deep = 8, low = 4, tuck = 5 },
-	step = { x = 76, to = 214, first = 25, meet = 56, foot = 71.5, under = { 74, 192, 60.5 }, name = 34, number = 47.8, deep = 8, low = 4, tuck = 5 },
-	blade = { x = 78, to = 216, first = 26, meet = 58.5, foot = 71, lean = 0.55, name = 35.5, number = 49.2, deep = 8, low = 4, hollow = true, tuck = 2 },
+	shadow = { x = 80, to = 212, first = 27, meet = 59.5, foot = 71, name = 36.5, number = 50.5, deep = 9, low = 4.5, rim = 2.5, hollow = true, tuck = 1.5 },
+	cut = { x = 78, to = 212, first = 27, meet = 59, foot = 71, name = 36.5, number = 50.3, deep = 8, low = 4, rim = 3.2, tuck = 5 },
+	step = { x = 76, to = 214, first = 25, meet = 56, foot = 71.5, under = { 74, 192, 60.5 }, name = 34, number = 47.8, deep = 8, low = 4, rim = 3.2, tuck = 5 },
+	blade = { x = 78, to = 216, first = 26, meet = 58.5, foot = 71, lean = 0.55, name = 35.5, number = 49.2, deep = 8, low = 4, rim = 2.5, hollow = true, tuck = 2 },
 }
 local SOFT = "mainpet-healthbarframe" -- a thin black line that runs out softly on both sides
 local BOX = "common-stat-bar-BG"      -- Forever's own box for a bar: a thin line, its corners cut, in a soft shadow
@@ -1079,14 +1079,17 @@ local function ground(b)
 end
 
 -- A box of ours ends a little further down than the game's: what stands right under it does too.
-local AIR = 4 -- and so much is left free over a target's buffs, which the game hangs right at the metal
+local AIR = 2 -- and so much is left free over a target's buffs, which the game hangs right at the metal
+local METAL = 7.5 -- so far from the bars is that, where the frame is the game's: a box of ours has its thin line there
 local function lower(b) return themed(b) and b.laid.box.foot - 67.5 or 0 end
 
 -- What the game hangs under a frame goes down with its foot: a target's buffs, and under your frame the totems and the pet.
 local function hang(b)
-	local region, p = b.below, b.hung
+	local region, p = b.below, b.hung or b.usual and b.usual()
 	local down = (b.on or 0) + (b.room or 0) + lower(b)
-	if b.on and b.key ~= "player" then down = down + AIR end
+	local room = b.room or 0 -- (for the cast bar: then they hang at that)
+	if b.key ~= "player" and (b.on or room > 0) then down = down + AIR end
+	if b.key ~= "player" and themed(b) and room == 0 then down = down - METAL + b.laid.box.rim end
 	if not region or not p or p[1]:find("^BOTTOM") then return end -- (buffs over the frame)
 	if down == 0 and not b.moved then return end -- it is where the game has it
 	if InCombatLockdown() and region:IsProtected() then
@@ -1372,13 +1375,14 @@ local function add(key, art, content)
 	end
 end
 
--- What hangs under the frame of `key`: the game has just put it there, by the call with this name.
-local function below(key, region, where, call)
+-- What hangs under the frame of `key`: the game has just put it there, by the call with this name. usual: gives where that is, for
+-- what the game does not tell us (how many buffs a target has is hidden, and where the box of them hangs with it).
+local function below(key, region, where, call, usual)
 	local b = frames[key]
 	if not b or type(region) ~= "table" or type(where[call]) ~= "function" then return end
-	b.below, b.hung = region, home(region)
+	b.below, b.hung, b.usual = region, home(region), usual
 	hooksecurefunc(where, call, function()
-		b.hung = home(region) or b.hung
+		b.hung = home(region) or not usual and b.hung or nil
 		hang(b)
 		if b.late and ns.db then refresh(key) end
 	end)
@@ -1544,7 +1548,10 @@ function HealthBar.setup()
 		end
 		if b and b.picture then
 			hooksecurefunc(b.picture, "SetAtlas", function() dress(key) end) -- a rare one, a small creature
-			below(key, path(f, "TargetFrameContent", "TargetFrameContentContextual", "Auras"), f, "AnchorAuraContainer")
+			below(key, path(f, "TargetFrameContent", "TargetFrameContentContextual", "Auras"), f, "AnchorAuraContainer", function()
+				if f.buffsOnTop then return nil end
+				return { "TOPLEFT", b.picture, "BOTTOMLEFT", 5, 9 } -- (TargetFrame.lua: AURA_START_X, AURA_START_Y)
+			end)
 		end
 	end
 	for event, key in pairs({ PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "focus" }) do

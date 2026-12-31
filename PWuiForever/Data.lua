@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.1.5"
+ns.VERSION = "0.1.6"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/pwui harf) keeps them.
@@ -430,7 +430,7 @@ ns.DEFAULTS = {
 	hideHotkeys = false,    -- no key names on the buttons
 	questListClear = true,  -- Questie's quest list steps aside where it would lie on a bar
 	-- buffs
-	auraBorders = true,     -- your buffs in the frame of the game's action buttons, with its rounded corners
+	auraBorders = true,     -- your buffs and your target's in the frame of the game's action buttons, with its rounded corners
 	-- windows
 	moveWindows = true,     -- every window can be dragged
 	windows = {},           -- where they were left: name = { x, y } of the top left corner, in the screen's units

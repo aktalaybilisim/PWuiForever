@@ -195,6 +195,8 @@ GetTime = function() return clock end
 GetLocale = function() return locale end
 time, date = os.time, os.date
 local addonMade = {} -- the names addons gave their frames
+auraBoxes = {}
+AnchorUtil = { FlowDirection = { Right = 1, Down = -1, Up = 1, Left = -1 } }
 CreateFrame = function(kind, name, parent, template)
 	local f = frameStub(name)
 	if name then addonMade[name] = true end
@@ -206,6 +208,30 @@ CreateFrame = function(kind, name, parent, template)
 				if InCombatLockdown() and not theGame then error("ADDON_ACTION_BLOCKED " .. k, 0) end
 				return plain(...)
 			end
+		end
+	end
+	if kind == "AuraContainer" then -- the game's box of buffs for addons: it makes the buttons, the addon draws them
+		assert(template == "CustomAuraContainerTemplate")
+		auraBoxes[#auraBoxes + 1] = f
+		f.groups, f.fresh = {}, 0
+		f.SetUnit = function(self, u) self.unit = u end
+		f.UpdateAllAuras = function(self) self.fresh = self.fresh + 1 end
+		f.AddAuraGroup = function(self, key, filter, options)
+			local b = CreateFrame("AuraButton", nil, self)
+			b.kinds = {}
+			b.SetIcon = function(me, icon) me.icon = icon end
+			b.SetDurationCooldown = function(me, swipe) me.swipe = swipe end
+			b.SetApplicationCount = function(me, count) me.count = count end
+			b.AddDispelTypeTexture = function(me, tex, o) me.kinds[#me.kinds + 1] = { tex = tex, options = o } end
+			self.groups[key] = { filter = filter, only = options.candidateFilters, layout = options.layout, on = true, button = b }
+			options.initializeFrame(b)
+		end
+		f.SetAuraGroupEnabled = function(self, key, on) self.groups[key].on = on end
+		f.SetAuraGroupFilterString = function(self, key, filter) self.groups[key].filter = filter end
+		f.SetAuraGroupCandidateFilters = function(self, key, only) self.groups[key].only = only end
+		f.SetAuraGroupLayout = function(self, key, layout)
+			assert(type(layout.forceNewLine) == "boolean" and type(layout.layoutIndex) == "number")
+			self.groups[key].layout = layout
 		end
 	end
 	if kind == "DropdownButton" then -- the game's menu: `list` is what it offers, its text is the one picked
@@ -612,6 +638,19 @@ end
 local function hush() error("a secret value was used", 0) end
 local HIDDEN = setmetatable({ isSecret = true }, { __lt = hush, __le = hush, __add = hush, __concat = hush, __sub = hush, __mul = hush, __div = hush })
 issecretvalue = function(v) return rawequal(v, HIDDEN) end
+-- How many buffs somebody has is hidden, so where the box of them hangs is too: the game does not tell it.
+for _, f in ipairs({ TargetFrame, FocusFrame }) do
+	local list = f.TargetFrameContent.TargetFrameContentContextual.Auras
+	list.GetPoint = function() return HIDDEN, HIDDEN, HIDDEN, HIDDEN, HIDDEN end
+	list._parentOf, list.buffs, list.debuffs, list.small, list.large = f.TargetFrameContent.TargetFrameContentContextual, 32, 16, 17, 21
+	list.SetMaxBuffs = function(self, n) self.buffs = n end
+	list.SetMaxDebuffs = function(self, n) self.debuffs = n end
+	list.SetSmallAuraSize = function(self, n) self.small = n end
+	list.SetLargeAuraSize = function(self, n) self.large = n end
+	f.ConfigureAuraContainer = function() -- (as the game does it for every target)
+		list.buffs, list.debuffs = 32, 16
+	end
+end
 local cvars = { statusText = "1", statusTextDisplay = "BOTH" }
 GetCVar = function(name) return cvars[name] end
 UnitHealth = function() return HIDDEN end
@@ -1108,7 +1147,7 @@ end
 function EventRegistry:TriggerEvent(event, ...)
 	for _, c in ipairs(self.list[event] or {}) do c.fn(c.owner, ...) end
 end
-Enum = { StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 }, EditModeSystem = { UnitFrame = 3, ActionBar = 0, CastBar = 1 }, EditModeActionBarSystemIndices = { MainBar = 1, Bar2 = 2, Bar3 = 3, RightBar1 = 4,
+Enum = { CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }, CustomAuraButtonDispelTypeStealableFilter = { Stealable = 0 }, StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 }, EditModeSystem = { UnitFrame = 3, ActionBar = 0, CastBar = 1 }, EditModeActionBarSystemIndices = { MainBar = 1, Bar2 = 2, Bar3 = 3, RightBar1 = 4,
 	RightBar2 = 5, ExtraBar1 = 6, ExtraBar2 = 7, ExtraBar3 = 8, StanceBar = 11, PetActionBar = 12 }, EditModeUnitFrameSystemIndices = { Player = 1, Target = 2, Focus = 3, Party = 4, Pet = 8 } }
 -- The game's layouts of Edit Mode, without its own ones, as it gives them: a new list each time
 editLayouts = { active = 1, names = {} }
@@ -1756,7 +1795,7 @@ do
 		-- what the game hangs under the frames
 		local buffs = TargetFrame.TargetFrameContent.TargetFrameContentContextual.Auras
 		TargetFrame:AnchorAuraContainer()
-		expect(buffs._point[1] == "TOPLEFT" and near(buffs._point[5], -1), "your target's buffs go down with the foot, and a little room is over them")
+		expect(buffs._point[1] == "TOPLEFT" and near(buffs._point[5], 1), "your target's buffs go down with the foot, and a little room is over them")
 		TargetFrame.buffsOnTop = true
 		TargetFrame:AnchorAuraContainer()
 		expect(buffs._point[1] == "BOTTOMLEFT" and buffs._point[5] == -10, "not those over the frame")
@@ -1770,7 +1809,7 @@ do
 		expect(buffs._point[5] == 9 and #errors == 0, "where the game protects it, it waits for the end of a fight")
 		combat = false
 		fire("PLAYER_REGEN_ENABLED")
-		expect(near(buffs._point[5], -1), "and goes then")
+		expect(near(buffs._point[5], 1), "and goes then")
 		buffs.IsProtected = nil
 		PlayerFrame.activeAlternatePowerBar = {}
 		PlayerFrame_UpdateHealthBarVisuals()
@@ -1801,7 +1840,7 @@ do
 		expect(mineAt(61, 72), "a line: a little apart")
 		check(mine, myTop(), 26.5, 59.8, "both of them")
 		ns.frameSet("player", "between", "none")
-		expect(near(PlayerBottomManagedFrameContainer._point[5], 25) and near(buffs._point[5], 5), "and what hangs under them is back")
+		expect(near(PlayerBottomManagedFrameContainer._point[5], 25) and near(buffs._point[5], 7), "and what hangs under them is back")
 		do -- the inner edge of the metal, over the bars once more
 			local main, his2 = PlayerFrame.PlayerFrameContent.PlayerFrameContentMain, TargetFrame.TargetFrameContent.TargetFrameContentMain
 			local function rim(of)
@@ -2611,6 +2650,65 @@ do -- the game's option to gather the long ones
 	BuffFrame:UpdateAuraButtons()
 	expect(borderOf(one) and one.Icon._mask and borderOf(one.Tooltip.Auras.auraFrames[1]), "gathered buffs: their icon and those in its window have the frame too")
 	BuffFrame.ConsolidatedBuffs = nil
+end
+
+for _, f in ipairs({ TargetFrame, FocusFrame }) do -- the same under your target and your focus, in the box the game has for addons
+	local list = f.TargetFrameContent.TargetFrameContentContextual.Auras
+	local unit = f == TargetFrame and "target" or "focus"
+	local own
+	for _, g in ipairs(auraBoxes) do if g.unit == unit then own = g end end
+	expect(own and own._parent == list._parentOf and own:IsShown() and list.buffs == 0 and list.debuffs == 0, unit .. ": our box is there, the game's is empty")
+	expect(own._point[1] == "TOPLEFT" and own._point[2] == list, "it hangs where the game's does: under the frame, lower under the cast bar")
+	local b, d = own.groups.buffs.button, own.groups.debuffs.button
+	expect(b._size[1] == 21 and d._size[1] == 21 and list.small == 21 and list.large == 21, "all of one size, whoever cast them")
+	local top = b.count._parent
+	local rim = borderOf(top)
+	expect(rim and same(rim._color, 0.3, 0.3, 0.3), "a buff in the dark frame of yours")
+	expect(b.icon._mask and b.icon._mask._atlas == "UI-HUD-ActionBar-IconFrame-Mask" and b.icon._mask._size[1] == 31.5, "with its round corners")
+	expect(top._level > (b.swipe._level or 0), "the frame and the number are above the shadow of the time")
+	expect(not borderOf(d.count._parent) and not d.icon._mask and d.kinds[1].options.showWhenHarmful, "a debuff in the border of its kind")
+	expect(b.kinds[1].options.stealableFilter == 0 and b.kinds[1].options.showWhenHelpful, "a buff that can be stolen shines, as in the game")
+
+	local theme, colour = db.theme, db.color
+	ns.set("theme", "custom")
+	ns.set("color", { r = 0.9, g = 0.3, b = 0.1 })
+	expect(rim._color[1] > rim._color[2] * 2 and rim._color[2] > rim._color[3], "its frame has the colour of the theme")
+	ns.set("theme", "off")
+	expect(same(rim._color, 1, 1, 1), "without a theme: as the game draws it")
+	ns.set("color", colour)
+	ns.set("theme", theme)
+	expect(same(rim._color, 0.3, 0.3, 0.3), "and dark again")
+
+	local was = units[unit]
+	local function meet(u) units[unit] = u; own.fresh = 0; f:ConfigureAuraContainer() end
+	local g = own.groups
+	meet({ friend = true, player = true, name = "A" })
+	expect(own.fresh == 1 and g.buffs.layout.layoutIndex < g.debuffs.layout.layoutIndex and g.debuffs.layout.forceNewLine, "a friend: the buffs first, the debuffs in a line of their own")
+	expect(not g.yours.on and not g.its.on and g.debuffs.filter == "HARMFUL|INCLUDE_NAME_PLATE_ONLY" and not g.debuffs.only, "with every debuff")
+	meet({ friend = false, name = "B" })
+	expect(g.yours.on and g.its.on and g.yours.layout.layoutIndex < g.debuffs.layout.layoutIndex and g.debuffs.layout.layoutIndex < g.buffs.layout.layoutIndex and g.buffs.layout.forceNewLine,
+		"a hostile creature: the debuffs first, yours before the others")
+	expect(g.debuffs.filter:find("!PLAYER", 1, true) and g.debuffs.only.nameplateShowAll == true, "and of other players' only what is for all to see")
+	expect(own:IsShown() and list.buffs == 0 and list.debuffs == 0, "the game's box stays empty with every new target")
+	units[unit] = was
+	f:ConfigureAuraContainer()
+
+	ns.set("auraBorders", false)
+	expect(not own:IsShown() and list.buffs == 32 and list.debuffs == 16 and list.small == 17 and list.large == 21, "off: the game's own, as it has them")
+	ns.set("auraBorders", true)
+	expect(own:IsShown() and list.buffs == 0 and list.small == 21, "on again")
+end
+expect(#auraBoxes == 2, "one box for each, however often something changes")
+do -- the game refuses something of it: its own buffs are back
+	local list = FocusFrame.TargetFrameContent.TargetFrameContentContextual.Auras
+	local own = auraBoxes[1].unit == "focus" and auraBoxes[1] or auraBoxes[2]
+	local before = #errors
+	own.UpdateAllAuras = function() error("refused", 0) end
+	ns.set("auraBorders", true)
+	ns.apply()
+	expect(not own:IsShown() and list.buffs == 32 and list.debuffs == 16 and list.small == 21, "refused: the game's own buffs are there, of one size")
+	FocusFrame:ConfigureAuraContainer()
+	expect(not own:IsShown() and list.buffs == 32 and #errors == before and #auraBoxes == 2, "and stay, without an error at every target")
 end
 
 print("Experience bar")
@@ -3520,9 +3618,9 @@ do
 	local usual = buffs._point[5]
 	theirs:Show()
 	expect(stands(32.5, 8.5) and theirs._wide == 92 and theirs._strata == "HIGH", "right under the bars of your target, as wide as they are, in front of the action bars")
-	expect(low(usual - 25), "the buffs make room for it")
+	expect(low(usual - 24), "the buffs make room for it")
 	TargetFrame:AnchorAuraContainer()
-	expect(low(usual - 25), "also when the game lays them anew")
+	expect(low(usual - 24), "also when the game lays them anew")
 	TargetFrame.rows, TargetFrame.haveToT = frameStub(), true
 	theirs:AdjustPosition()
 	expect(stands(32.5, 8.5), "however many debuffs there are, and with a target's target")
@@ -3531,7 +3629,7 @@ do
 	expect(low(usual), "the cast is over: they are back")
 	combat = true
 	theirs:Show()
-	expect(stands(32.5, 8.5) and low(usual - 25), "the same in a fight")
+	expect(stands(32.5, 8.5) and low(usual - 24), "the same in a fight")
 	theirs:Hide()
 	combat = false
 	fire("PLAYER_REGEN_ENABLED")
@@ -3539,7 +3637,7 @@ do
 	local big = db.frames.target.bigHealth
 	ns.frameSet("target", "bigHealth", true)
 	ns.frameSet("target", "manaTall", 1.5)
-	expect(stands(32.5, 3.5) and low(usual - 34), "under a taller mana bar, and the buffs with a little room over them")
+	expect(stands(32.5, 3.5) and low(usual - 29), "under a taller mana bar, and the buffs with a little room over them")
 	ns.frameSet("target", "manaTall", 1)
 	ns.frameSet("target", "bigHealth", big)
 	local size, up = db.frames.target.faceSize, db.frames.target.faceHigh
@@ -3552,11 +3650,11 @@ do
 	ns.frameSet("target", "faceHigh", up)
 	ns.frameSet("target", "shape", "game")
 	ns.frameSet("target", "castSize", 1.5)
-	expect(theirs._wide == 81 and at(theirs.Icon, -4, -11.5) and low(usual - 36), "a bigger icon: not over the mana bar, and the buffs lower")
+	expect(theirs._wide == 81 and at(theirs.Icon, -4, -11.5) and low(usual - 35), "a bigger icon: not over the mana bar, and the buffs lower")
 	ns.frameSet("target", "castSize", 1)
 	ns.frameSet("target", "castX", 10)
 	ns.frameSet("target", "castY", 5)
-	expect(stands(42.5, 13.5) and low(usual - 20), "moved by hand, and the buffs with it")
+	expect(stands(42.5, 13.5) and low(usual - 19), "moved by hand, and the buffs with it")
 	ns.frameSet("target", "castY", -60)
 	ns.apply()
 	expect(stands(42.5, -51.5) and low(usual), "further away it needs none of their place")
@@ -3719,7 +3817,7 @@ do
 	theirs:Show()
 	expect(stands(2, 15) and theirs._wide == 126 and them.bar._point[4] == 17 and them.bar._point[5] == -2 and them.bar._size[2] == 13,
 		"under your target's bars, from one edge of its frame to the other, metal on metal")
-	expect(math.abs(buffs._point[5] - (usual - 13.5)) < 0.001, "the buffs make room for it")
+	expect(math.abs(buffs._point[5] - (usual - 12.5)) < 0.001, "the buffs make room for it")
 	ns.frameSet("target", "shape", "joined")
 	expect(theirs._wide > 115 and theirs._wide < 123, "it ends where a round portrait begins")
 	ns.frameSet("target", "shape", "game")
@@ -3840,6 +3938,14 @@ do
 		expect(only(them, t[2]) and near(x, t[3]) and near(y, t[4]) and foot - y > 12.9 and foot - y < 13.1,
 			("%s: in its line, right under the mana and where that begins (%.1f, %.1f, %.1f)"):format(t[1], x, y, foot))
 		expect(right > 150 and right < 158, ("%s: as far as the ring of the portrait (%.1f)"):format(t[1], right))
+		-- The same little room over the buffs, whether they hang at the frame or at the cast bar: neither far off nor touching.
+		local box = TargetFrame.TargetFrameContent.TargetFrameContentContextual.Auras
+		local rim = t[2] == SOFT and 2.5 or t[1] == "blade" and 2.5 or 3.2
+		local busy = 84 - box._point[5] - (foot + rim)
+		theirs:Hide()
+		local calm = 84 - box._point[5] - (y - 0.6)
+		theirs:Show()
+		expect(busy > 1 and busy < 2.6 and calm > 1 and calm < 2.8, ("%s: a little room over the buffs (%.1f under the cast bar, %.1f without)"):format(t[1], busy, calm))
 		local cut = t[1] ~= "shadow"
 		expect((shared(2) and #shared(2) or 0) == (cut and 1 or 0) and (shared(3) and #shared(3) or 0) == (cut and 1 or 0), t[1] .. ": " .. (cut and "its corners or its end cut" or "square"))
 		local c = them.icon._coords
@@ -3984,6 +4090,16 @@ do
 	expect(cast.name == "PWui · Target: cast bar" and lem.boxes[4].name == "PWui · Focus: cast bar" and #cast.settings == 7 and line(cast.settings, "Move up / down").kind == "slider",
 		"a box for the cast bar of your target and of your focus, with its settings")
 	expect(cast.frame:IsShown() and not lem.boxes[4].frame:IsShown() and over(cast.frame, bar, 7) and cast.frame._size[2] == 107, "over the place where it comes, as high as our bar is")
+	do -- your target's buffs make room for that box as they do for the bar
+		local buffs, was = TargetFrame.TargetFrameContent.TargetFrameContentContextual.Auras, bar:IsShown()
+		bar:Hide()
+		local low = buffs._point[5]
+		cast.frame:Hide()
+		local high = buffs._point[5]
+		cast.frame:Show()
+		expect(high - low > 10 and buffs._point[5] == low, ("the buffs are not behind it (%.1f lower), and back when it goes"):format(high - low))
+		bar:SetShown(was)
+	end
 	ns.frameSet("target", "castLook", "game")
 	expect(over(cast.frame, bar, 12) and cast.frame._size[2] == 112, "with the strip of the name where it is the game's own")
 	ns.frameSet("target", "castLook", "box")

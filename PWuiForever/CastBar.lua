@@ -582,7 +582,6 @@ end
 local HIGH, STRIP = 10, 12 -- the game's bar, and how far the strip with the spell's name reaches below it
 local WIDE = 118           -- with its icon as wide as the two bars over it
 local LEAST = 70           -- and at least this without it, next to a big portrait
-local GAP = 3              -- to the buffs
 local FOOT = 75.5          -- so far down the game's frame is where the buffs begin
 
 -- Ours is one more room of the frame, in units of that: its outer edges are the frame's, and its upper metal lies on the
@@ -623,12 +622,12 @@ local function place(b)
 		local into = 0 -- how far the portrait reaches into it, wherever that is widest
 		for share = 0, 1, 0.5 do into = math.max(into, ns.Portrait.into(b.key, y + high * share + down, from)) end
 		wide = math.max(LEAST, to - x - (into > 0 and into + last or 0))
-		need = y + high - FOOT + GAP
+		need = y + high - FOOT
 	else
 		local icon = cfg.castIcon and ICON * cfg.castSize or 18 -- (the game's own: 20, and closer to the bar)
 		x, y = 25.5 + icon + SPACE, FOOT
 		wide = math.max(LEAST, WIDE - icon - SPACE - ns.Portrait.into(b.key, 76 + down))
-		need = math.max(HIGH + STRIP, icon) + GAP
+		need = math.max(HIGH + STRIP, icon)
 	end
 	bar:ClearAllPoints()
 	if picture then -- (as the game hangs the buffs: also right for the smaller picture of a small creature)
@@ -644,7 +643,8 @@ local function place(b)
 	if b.ghost then b.ghost.look(b.own, wide, high, b.own and high / k - HIGH or STRIP, cfg.castIcon, cfg.castArt, k) end
 	-- The buffs begin where it does. Moved away by hand it needs less of their place, or none.
 	local off = math.abs(cfg.castX) * k >= WIDE or math.abs(cfg.castY) * k >= need
-	ns.HealthBar.lower(b.key, bar:IsShown() and not off and need - cfg.castY * k or 0)
+	local seen = bar:IsShown() or b.ghost ~= nil and b.ghost:IsShown() -- (or its box in Edit Mode)
+	ns.HealthBar.lower(b.key, seen and not off and need - cfg.castY * k or 0)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -783,7 +783,12 @@ local function add(key, bar)
 		bar:HookScript("OnHide", again)
 		local frame = bar:GetParent()
 		if frame and type(frame.SetSmallSize) == "function" then hooksecurefunc(frame, "SetSmallSize", again) end
-		guarded(function() b.ghost = ns.EditMode.castBox(key, bar, bar:GetParent()) end, b)
+		guarded(function()
+			b.ghost = ns.EditMode.castBox(key, bar, bar:GetParent())
+			if not b.ghost then return end
+			b.ghost:HookScript("OnShow", again)
+			b.ghost:HookScript("OnHide", again)
+		end, b)
 	end
 end
 

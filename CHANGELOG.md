@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6
+
+- **Your target's and your focus's buffs make room for the cast bar** and keep a little distance from the frame, as they were
+  meant to. They stayed where the game puts them, half behind the cast bar: the game does not tell addons where they hang.
+- **The buffs under your target and your focus look like your own**: all of one size, with round corners, each in the frame of an
+  action button in the colour of your theme: dark in a dark one. The game draws the ones you cast yourself larger than the rest.
+  Debuffs keep the border in the colour of their kind and are of that size too. "Buffs in a button's frame" turns it off,
+  together with that of your own buffs; "Buff frames" on the Theme page takes only the colour away.
+
 ## 0.1.5
 
 - **Mana regeneration on your mana bar:** after a spell that costs mana a golden light crosses the bar in the five seconds in

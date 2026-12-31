@@ -58,6 +58,8 @@ away. One button in the settings puts them all back.
   whether the one you look at is in combat.
 - **Size from 50% to 250%.** You and your target grow together. If you like, type their places as numbers and they are
   always level.
+- **The buffs under your target look like your own:** all of one size, with round corners and a frame in the colour of your
+  theme. They make room for the cast bar.
 - **Hide what you do not need:** the name, the level, the PvP icon, the resting icon and more.
 - **Focus, pet and target of target** have settings of their own too.
 
@@ -277,6 +279,8 @@ Ayarlardaki tek bir düğme hepsini geri koyar.
   savaşta olup olmadığını hemen görürsünüz.
 - **%50 ile %250 arası boyut.** Siz ve hedefiniz birlikte büyürsünüz. İsterseniz yerlerini sayıyla yazın, hep aynı hizada
   dururlar.
+- **Hedefinizin altındaki buff'lar kendi buff'larınız gibi görünür:** hepsi tek boyda, köşeleri yuvarlak, çerçeveleri temanızın
+  renginde. Büyü barı çıkınca ona yer açarlar.
 - **Gerekmeyeni gizleyin:** isim, seviye, PvP simgesi, dinlenme simgesi ve daha fazlası.
 - **Odak, pet ve hedefin hedefi** için de ayrı ayarlar var.
 

@@ -16,7 +16,7 @@ kapatılabilir.
 |---|---|
 | **WoW Forever** | 1.60.1 (interface 16001) |
 
-Sürüm 0.1.5. Her şey oyunun içinde çalışır.
+Sürüm 0.1.6. Her şey oyunun içinde çalışır.
 
 ## Özellikler
 
@@ -200,6 +200,7 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
 
 - **Buff'ların aksiyon düğmelerinin çerçevesini ve yuvarlak köşelerini alır**; ikisi tek bir takım gibi görünür. Debuff'lar
   oyunun renkli kenarını korur, çünkü o renk türünü söyler.
+- **Hedefinin ve odağının altındaki buff'lar da aynı görünür:** hepsi tek boyda, o çerçevede, temanın renginde.
 
 ### Deneyim ve itibar
 
