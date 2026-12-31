@@ -63,9 +63,13 @@ Sürüm 0.1.5. Her şey oyunun içinde çalışır.
 
 <p align="center"><img src="media/gallery/04_frames.jpg" alt="Sen ve hedefin: sınıf renkleri, barın içinde isim"></p>
 
+<p align="center"><img src="media/gallery/17_themes.jpg" alt="Çerçeveye yeni bir biçim veren dört tema: Gölge, Kesik köşe, Basamak ve Kılıç"></p>
+
 <p align="center"><img src="media/gallery/05_elite.jpg" alt="Kendi elit çerçeven: altın, gümüş, kanatlı, kanatsız ya da koyu"></p>
 
 <p align="center"><img src="media/gallery/06_mana.gif" alt="Mana barı iki katına kadar yükselir"></p>
+
+<p align="center"><img src="media/gallery/18_quest.jpg" alt="Hedefin bir görevin parçasıysa üstünde küçük bir rozet"></p>
 
 Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar var:
 
@@ -77,6 +81,8 @@ Sen, hedefin, odağın, bunların hedefleri, petin ve partin için ayrı ayarlar
   - **Dördü çerçevenin tamamına yeni bir biçim verir:** *Gölge*, yumuşak ve metal kenarsız; *Kesik köşe*, ince çizgili tek
     kutu; *Basamak*, mana canın altında daha dar bir kutuda; *Kılıç*, barların ucu eğik.
   - **Beşi portreyi değiştirir,** barlar oyunun kutusunda kalır: bütünleşik, kare, madalyon, mücevher, sarmaşık.
+- **Görevin parçası mı?** [Questie](https://github.com/Questie/Questie) ile hedefinin portresindeki küçük rozet ne için
+  olduğunu söyler: bir şey düşürüyorsa çanta, öldürülecekse kılıç.
 - **Yalnızca portre için boyut ve yükseklik:** %50 ile %200 arası, yukarı ya da aşağı; barlar aynı kalır.
 - **Portre yerine sınıf simgesi**, oyunun kendi sınıf simgeleriyle.
 - **İsim can barının içinde** (sen, hedefin, odağın): bar ismin durduğu yere kadar uzar, iki kat yüksek olur ve isim içinde

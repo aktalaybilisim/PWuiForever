@@ -65,6 +65,8 @@ away. One button in the settings puts them all back.
 
 ![Your portrait, your shape: joined, square, medallion, jewel and vine, and the square one at 150%](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/16_portrait.jpg)
 
+![A frame in a new shape: the themes Shadow, Cut corners, Step and Blade](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/17_themes.jpg)
+
 - **The portrait and the bars in one piece,** in nine themes, or the game's own frame as it is.
 - **Four give the whole frame a new shape:** *Shadow*, soft and without a metal edge; *Cut corners*, one box with a thin line;
   *Step*, the mana in a narrower box under the health; *Blade*, bars that end in a slant.
@@ -79,6 +81,13 @@ away. One button in the settings puts them all back.
 
 The dragon of an elite, round your own portrait: gold or silver, with wings or without. The metal of the whole frame goes
 with it, or both take the colour of your theme. Do you prefer your class icon to your face? That is one box away.
+
+## Part of a quest?
+
+![Part of a quest? A small badge on your target says what it is for](https://raw.githubusercontent.com/aktalaybilisim/PWuiForever/main/media/gallery/18_quest.jpg)
+
+With the addon Questie, a small badge on your target's portrait says what it is for: a bag when it drops something for your
+quest, a sword when your quest wants it slain.
 
 ## A mana bar you can see
 
@@ -285,6 +294,11 @@ Ayarlardaki tek bir düğme hepsini geri koyar.
 
 Elitlerin ejderhası kendi portrenizin etrafında: altın ya da gümüş, kanatlı ya da kanatsız. Bütün çerçevenin metali de ona
 uyar, ya da ikisi birden temanızın rengini alır. Yüzünüz yerine sınıf simgenizi mi istersiniz? O da bir kutu uzakta.
+
+### Görevin parçası mı?
+
+Questie addonu ile hedefinizin portresindeki küçük bir rozet ne için olduğunu söyler: göreviniz için bir şey düşürüyorsa
+çanta, göreviniz onu öldürmenizi istiyorsa kılıç.
 
 ### Görünen bir mana barı
 

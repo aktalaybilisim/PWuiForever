@@ -209,10 +209,10 @@ if shot("ed_player"):
     keep(out.crop((14, 276, 426, 700)), "edit_pwui", 1.5)
 
 # The cast bars, out of the game's own pieces, laid as CastBar.lua lays them: its look "box" in the dark theme.
+# (src/cast_holy.png is a real one, out of the game.)
 CASTS = {  # file: (words, icon, spell or its icon's, colour, picture of the school and the strip of it, how full, seconds, width, height, shield)
     "cast_fire": ("Fireball", 133, (0.92, 0.36, 0.08), "talents-background-warlock-destruction", (0.42, 0.97, 0.02, 0.14), 0.68, "1.1", 208, 23, False),
     "cast_frost": ("Frostbolt", 116, (0.22, 0.55, 0.92), None, None, 0.45, "1.6", 208, 23, False),
-    "cast_holy": ("Holy Light", 635, (0.88, 0.62, 0.16), "talents-background-paladin-holy", (0.42, 0.97, 0.10, 0.22), 0.55, "1.1", 208, 23, False),
     "cast_shadow": ("Shadow Bolt", 686, (0.50, 0.25, 0.76), None, None, 0.74, "0.7", 208, 23, False),
     "cast_stop": ("Healing Wave", 331, (0.98, 0.64, 0.10), None, None, 0.60, "0.8", 126, 17, False),
     "cast_steady": ("Hearthstone", 8690, (0.62, 0.62, 0.66), None, None, 0.60, "4.0", 126, 17, True),
@@ -356,6 +356,16 @@ for i, (n, label) in enumerate(FACES):
     a, b = 440 + 322 * (i % 2), 36 + 164 * (i // 2)
     x += img("face_" + n, a, b - 6, 316, 144, "soft") + cap(label, a, b + 134, 316)
 C["16_portrait"] = page("Your portrait,<br>your shape", "Five themes that join the portrait and the bars.", "Its size and height are its own: the bars stay as they are.", art=x)
+
+
+# Four themes, drawn from the regions the addon's own code makes in the test game (src/theme_*.png).
+C["17_themes"] = page("A frame in<br>a new shape", "Four more themes, soft and plain.", "For you, your target, your focus and your party.", note=NOTE, art="".join(
+    img("theme_" + n, 424 + 330 * (i % 2), 92 + 196 * (i // 2), 340, 135.4) + cap(label, 424 + 330 * (i % 2), 226 + 196 * (i // 2), 340)
+    for i, (n, label) in enumerate((("shadow", "Shadow"), ("cut", "Cut corners"), ("step", "Step"), ("blade", "Blade")))))
+
+C["18_quest"] = page("Part of<br>a quest?", "A small badge on your target says what it is for.", "With the addon Questie. The dragon still marks an elite.", art=
+    img("quest_loot", 470, 26, 560, 239, "soft") + cap("It drops something for your quest", 470, 254, 560, "#ffd27a", 25)
+    + img("quest_kill", 482, 292, 531, 218, "soft") + cap("Your quest wants it slain", 470, 500, 560, "#ffd27a", 25))
 
 
 def mana(t):

@@ -61,9 +61,13 @@ Version 0.1.5. Everything runs inside the game.
 
 <p align="center"><img src="media/gallery/04_frames.jpg" alt="You and your target: class colours, the name inside the bar"></p>
 
+<p align="center"><img src="media/gallery/17_themes.jpg" alt="Four themes that give the frame a new shape: Shadow, Cut corners, Step and Blade"></p>
+
 <p align="center"><img src="media/gallery/05_elite.jpg" alt="Your own elite frame: gold, silver, with or without wings, or dark"></p>
 
 <p align="center"><img src="media/gallery/06_mana.gif" alt="The mana bar up to twice as tall"></p>
+
+<p align="center"><img src="media/gallery/18_quest.jpg" alt="A small badge on your target when it is part of a quest"></p>
 
 You, your target, your focus, the target of each, your pet and your party have their own settings:
 
@@ -75,6 +79,8 @@ You, your target, your focus, the target of each, your pet and your party have t
   - **Four give the whole frame a new shape:** *Shadow*, soft and without a metal edge; *Cut corners*, one box with a thin line;
     *Step*, the mana in a narrower box under the health; *Blade*, bars that end in a slant.
   - **Five change the portrait** and leave the bars in the game's box: joined, square, medallion, jewel and vine.
+- **Part of a quest?** With [Questie](https://github.com/Questie/Questie) a small badge on your target's portrait says what it is
+  for: a bag when it drops something, a sword when it is to be slain.
 - **A size and a height for the portrait alone:** 50% to 200%, up or down, while the bars stay as they are.
 - **Class icon as the portrait**, with the game's own class icons.
 - **The name inside the health bar** (you, your target, your focus): the bar grows up to where the name was, twice as tall,
